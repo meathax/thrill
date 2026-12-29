@@ -1521,6 +1521,18 @@ bool tk_pc_save_is_slus_resident(void) {
     return (s0 == (uint8_t)'S' && s1 == (uint8_t)'C');
 }
 
+void tk_pc_save_note_pad_layout(uint32_t player, uint32_t kind) {
+    if (player > 3u || kind > 4u) return;
+    pc_lock();
+    if (g_pc.has_live_block) {
+        uint8_t *t8 = g_pc.live_block + 512u;
+        pc_write_le32(t8 + 188u + 4u * player, kind);
+        pc_write_le32(t8, 0u);
+        pc_write_le32(t8, tk_pc_save_guest_checksum(g_pc.live_block));
+    }
+    pc_unlock();
+}
+
 bool tk_pc_save_pack_from_guest(uint8_t out_block[TK_PC_SAVE_BLOCK_SIZE]) {
     if (!out_block || !tk_pc_save_is_slus_resident() || !g_pc.io.read_half) {
         return false;

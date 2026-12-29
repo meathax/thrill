@@ -201,6 +201,9 @@ void           tk_pc_save_refresh_all_slots(void);
 bool tk_pc_save_is_slus_resident(void);
 /* The game has shown its menu program since it was switched on: the console's boot is over. */
 bool tk_pc_save_menu_has_run(void);
+/* A player's button layout (0 own, 1..4 preset) was changed in PC Settings during a fight. The game itself brings it
+ * back to its menu; this is for a save made before that, such as Save Game or Quit in the pause. */
+void tk_pc_save_note_pad_layout(uint32_t player, uint32_t kind);
 bool tk_pc_save_pack_from_guest(uint8_t out_block[TK_PC_SAVE_BLOCK_SIZE]);
 bool tk_pc_save_unpack_to_guest(const uint8_t in_block[TK_PC_SAVE_BLOCK_SIZE]);
 

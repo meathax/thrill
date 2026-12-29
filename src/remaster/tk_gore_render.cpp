@@ -82,6 +82,7 @@ struct Gl {
     void(GLA *DispatchCompute)(GLuint, GLuint, GLuint) = nullptr;
     void(GLA *Barrier)(GLuint) = nullptr;
     void(GLA *BindBufferBase)(GLenum, GLuint, GLuint) = nullptr;
+    void(GLA *DrawElementsFrom)(GLenum, GLsizei, GLenum, const void *, GLsizei, GLint, GLuint) = nullptr;      /* ...BaseVertexBaseInstance, OpenGL 4.2: null without it */
     int version = 0;
 };
 constexpr GLenum TEX2D = 0x0DE1, TEXARR = 0x8C1A, FBO = 0x8D40, VBUF = 0x8892, SSBO = 0x90D2, COLOR0 = 0x8CE0, F32 = 0x1406, U8 = 0x1401, RGBA = 0x1908, BLEND = 0x0BE2, DEPTH = 0x0B71;
@@ -124,7 +125,7 @@ struct Renderer {
     bool compute = false;
     GLuint vao = 0, vbo_stamp = 0, vbo_arena = 0, vbo_skin[kSlots] = {}, vbo_splat = 0, vbo_mist = 0;
     GLuint vao_prop = 0, vao_none = 0, vbo_prop = 0, ibo_prop = 0, vbo_chunk = 0, t_colour = 0, t_detail = 0, t_nodes = 0;
-    GLuint p_prop = 0, p_rope = 0, p_sheet = 0, p_bead = 0, p_zall = 0, p_show = 0, p_base = 0;
+    GLuint p_prop = 0, p_rope = 0, p_prop_z = 0, p_rope_z = 0, p_sheet = 0, p_bead = 0, p_zall = 0, p_show = 0, p_base = 0;
     GLuint p_stamp = 0, p_arena = 0, p_skin = 0, p_fluid = 0, p_liquid = 0, p_mist = 0, p_comp = 0, p_copy = 0, p_za = 0, p_zs = 0, p_zfix = 0, p_fill = 0, p_tint = 0, p_over = 0, p_later = 0, c_emit = 0, c_step = 0, c_pbf = 0;
     Target atlas, film, surf_n, surf_m, fluid, mist, out, mat, zown, zmix, flesh, solid, moved, zbuf, zall, show, base, fluid_n;
     GLuint film_pbo = 0, where_pbo = 0, t_where = 0;
@@ -164,6 +165,7 @@ struct Renderer {
     std::vector<Event> events;
     Guts guts;
     GutsStream stream;
+    std::vector<ChunkGpu> seen_chunks; std::vector<float> seen_ropes;      /* those of them the picture can show, see pieces_draw() */
     std::vector<Fleck> flecks;
     std::vector<FineParticle> fleck_gpu;
     std::vector<Splash> splashes;
@@ -177,9 +179,10 @@ struct Renderer {
     GoreLayers layers;
     RendererReport rep;
     bool presented = false;
-    struct ULoc { const char *name; GLint loc; };
-    struct ULocs { std::vector<ULoc> of; size_t last = 0; };
+    struct ULoc { const char *name; GLint loc; int unit = -1; };      /* unit: the one a sampler was last told */
+    struct ULocs { std::vector<ULoc> of; size_t last = 0; uint64_t scene = 0; };      /* scene: the one it was last told, see use() */
     std::vector<ULocs> ulocs;            /* by program */
+    uint64_t scenes = 0;
 };
 Renderer &rr() { static Renderer r; return r; }
 
@@ -258,22 +261,24 @@ void attrib(Gl &g, GLuint i, int n, int stride, size_t ofs, GLuint div) {
     g.VertexAttribPointer(i, n, F32, 0, stride, (const void *)ofs);
     g.VertexAttribDivisor(i, div);
 }
-GLint loc(Renderer &r, GLuint p, const char *n) {
+Renderer::ULoc &place(Renderer &r, GLuint p, const char *n) {
     if (r.ulocs.size() <= p) r.ulocs.resize((size_t)p + 1);
     Renderer::ULocs &l = r.ulocs[p];
     const size_t count = l.of.size();
     for (size_t k = 0, i = l.last; k < count; ++k) {      /* each pass asks in the same order: go on from the last answer */
         i = i + 1 < count ? i + 1 : 0;
-        if (l.of[i].name == n || std::strcmp(l.of[i].name, n) == 0) { l.last = i; return l.of[i].loc; }
+        if (l.of[i].name == n || std::strcmp(l.of[i].name, n) == 0) { l.last = i; return l.of[i]; }
     }
     l.last = count;
     l.of.push_back({n, r.gl.GetUniformLocation(p, n)});
-    return l.of.back().loc;
+    return l.of.back();
 }
+GLint loc(Renderer &r, GLuint p, const char *n) { return place(r, p, n).loc; }
 void bind(Renderer &r, GLuint p, const char *n, int unit, GLenum kind, GLuint tex) {
     r.gl.ActiveTexture(0x84C0u + (GLenum)unit);
     r.gl.BindTexture(kind, tex);
-    r.gl.Uniform1i(loc(r, p, n), unit);
+    Renderer::ULoc &u = place(r, p, n);
+    if (u.unit != unit) { u.unit = unit; r.gl.Uniform1i(u.loc, unit); }
 }
 /* Colour attachments of one framebuffer, and a depth buffer when there is one. */
 void attach(Renderer &r, const Target &to, std::initializer_list<const Target *> more, const Target *depth) {
@@ -312,8 +317,9 @@ bool build(Renderer &r, PsxTitleGoreProc proc) {
     program(r, r.p_zs, k_skin_vs, k_z_fs);
     program(r, r.p_zfix, k_full_vs, k_zfix_fs); program(r, r.p_fill, k_full_vs, k_fill_fs); program(r, r.p_tint, k_full_vs, k_tint_fs); program(r, r.p_over, k_full_vs, k_over_fs);
     program(r, r.p_later, k_full_vs, "#version 330 core\nin vec2 v_uv; out vec4 o; uniform float u_by; void main(){ o=vec4(0.0,u_by+v_uv.x*0.0,0.0,0.0); }");
-    program(r, r.p_prop, k_prop_vs, k_prop_fs); program(r, r.p_rope, k_rope_vs, k_rope_fs); program(r, r.p_sheet, k_sheet_vs, k_sheet_fs); program(r, r.p_bead, k_bead_vs, k_fluid_fs);
+    program(r, r.p_prop, k_prop_vs, k_prop_fs); program(r, r.p_rope, k_rope_vs, k_rope_fs); program(r, r.p_prop_z, k_prop_vs, k_near_fs); program(r, r.p_rope_z, k_rope_vs, k_near_fs); program(r, r.p_sheet, k_sheet_vs, k_sheet_fs); program(r, r.p_bead, k_bead_vs, k_fluid_fs);
     program(r, r.p_zall, k_full_vs, k_zall_fs); program(r, r.p_show, k_full_vs, k_show_fs); program(r, r.p_base, k_full_vs, k_base_fs);
+    if (g.version >= 42 && !fault("gl33")) g.DrawElementsFrom = (decltype(g.DrawElementsFrom))proc("glDrawElementsInstancedBaseVertexBaseInstance");
     if (g.version >= 43 && !fault("gl33")) {
         g.DispatchCompute = (void(GLA *)(GLuint, GLuint, GLuint))proc("glDispatchCompute");
         g.Barrier = (void(GLA *)(GLuint))proc("glMemoryBarrier");
@@ -346,7 +352,7 @@ bool init(Renderer &r, PsxTitleGoreProc proc) {
     GLint major = 0, minor = 0, tex = 0;
     g.GetIntegerv(0x821B, &major); g.GetIntegerv(0x821C, &minor); g.GetIntegerv(0x0D33, &tex);
     r.compute = r.c_emit && r.c_step && r.c_pbf;
-    if (!r.p_prop || !r.p_rope || !r.p_sheet || !r.p_bead || !r.p_zall || !r.p_show || !r.p_base) { fail(r, "Effect shaders failed. Using original effects."); return false; }
+    if (!r.p_prop || !r.p_rope || !r.p_prop_z || !r.p_rope_z || !r.p_sheet || !r.p_bead || !r.p_zall || !r.p_show || !r.p_base) { fail(r, "Effect shaders failed. Using original effects."); return false; }
     if (!r.p_za || !r.p_zs || !r.p_zfix || !r.p_fill || !r.p_tint || !r.p_over || !r.p_later || !r.p_stamp || !r.p_arena || !r.p_skin || !r.p_fluid || !r.p_mist || !r.p_comp || !r.p_copy) { fail(r, "Effect shaders failed. Using original effects."); return false; }
     g.GenFramebuffers(1, &r.fill_fbo);
     g.GenVertexArrays(1, &r.vao); g.GenVertexArrays(1, &r.vao_prop); g.GenVertexArrays(1, &r.vao_none);
@@ -883,17 +889,39 @@ void droplets(Renderer &r, bool step, V3 eye, const std::vector<Spurt> &spurts) 
     }
 }
 
+/* TK_GORE_LAPS=1, test runs only: what every step inside a stage takes on the card. Read four pictures later, so the card is not kept waiting. */
+struct Laps { GLuint q[24] = {}; const char *name[24] = {}; int n = 0; };
+void lap(Renderer &r, const char *name) {
+    static const bool on = [] { const char *e = std::getenv("TK_GORE_LAPS"); return e && *e == '1'; }();
+    if (!on) return;
+    static Laps ring[4];
+    static int at = 0;
+    Gl &g = r.gl;
+    Laps &l = ring[at];
+    if (!l.q[0]) g.GenQueries(24, l.q);
+    if (l.n < 24) { l.name[l.n] = name; g.QueryCounter(l.q[l.n++], 0x8E28); }
+    if (name) return;
+    Laps &old = ring[at = (at + 1) & 3];
+    if (!old.n) return;
+    uint64_t t[24] = {};
+    for (int i = 0; i < old.n; ++i) g.GetQueryObjectui64v(old.q[i], 0x8866, &t[i]);
+    std::fprintf(stdout, "thrillkill gore laps:");
+    for (int i = 0; i + 1 < old.n; ++i) std::fprintf(stdout, " %s=%.4f", old.name[i], (double)(t[i + 1] - t[i]) * 1e-6);
+    std::fputc('\n', stdout);
+    old.n = 0;
+}
+
 /* Eight stamps a frame: the start and the end of each stage. Never waits. */
 void stamp(Renderer &r, int stage, int32_t tick = 0) {
     Gl &g = r.gl;
     const int k = r.query_at;
     if (stage == 0) {
-        r.query_on = true;
-        if (r.query_live[k]) {
-            GLint ok = 0;
+        r.query_on = r.rep.frames % 16 == 0;      /* reading them is a question the driver's own thread has to answer: seldom */
+        if (r.query_on && r.query_live[k]) {
+            uint64_t t[8] = {};
+            GLint ok = 1;
             g.GetQueryObjectiv(r.query[k][7], 0x8867, &ok);
             if (!ok) { r.query_on = false; return; }
-            uint64_t t[8] = {};
             for (int i = 0; i < 8; ++i) g.GetQueryObjectui64v(r.query[k][i], 0x8866, &t[i]);
             for (int i = 0; i < 7; ++i) r.rep.gpu_stage[i] = t[i + 1] > t[i] ? (float)(t[i + 1] - t[i]) * 1e-6f : 0;
             const float ms = t[7] > t[0] ? (float)(t[7] - t[0]) * 1e-6f : 0;
@@ -905,7 +933,8 @@ void stamp(Renderer &r, int stage, int32_t tick = 0) {
     }
     if (!r.query_on) return;
     g.QueryCounter(r.query[k][stage], 0x8E28);
-    if (stage == 7) { r.query_live[k] = true; r.query_at = (k + 1) & 3; r.query_on = false; }
+    if (stage != 7) return;
+    r.query_live[k] = true; r.query_at = (k + 1) & 3; r.query_on = false;
 }
 
 /* One picture: where it is seen from and what lights it. */
@@ -917,6 +946,7 @@ struct Scene {
     GLuint depth = 0;
     bool half = false, traced = false;
     int lamps = 0;
+    uint64_t id = 0;                      /* this eye and these lamps: new when any of it changes */
     float lp[32] = {}, lc[32] = {}, ld[32] = {}, lx[16] = {}, amb[3] = {};
 };
 void light_up(Scene &s, double seconds) {
@@ -943,13 +973,15 @@ void light_up(Scene &s, double seconds) {
 void use(Renderer &r, const Scene &s, GLuint p) {
     Gl &g = r.gl;
     g.UseProgram(p);
+    bind(r, p, "u_depth", 0, TEX2D, s.depth); bind(r, p, "u_scene", 1, TEX2D, s.d.scene_tex); bind(r, p, "u_show", 2, TEX2D, r.show.tex);
+    if (r.ulocs[p].scene == s.id) return;
+    r.ulocs[p].scene = s.id;
     g.UniformMatrix4fv(loc(r, p, "u_vp"), 1, 0, s.vp); g.UniformMatrix4fv(loc(r, p, "u_last"), 1, 0, r.vp_known ? r.vp_last : s.vp); g.UniformMatrix3fv(loc(r, p, "u_view"), 1, 0, s.view);
     g.Uniform2f(loc(r, p, "u_org"), s.jit[0] * (float)s.d.w, s.jit[1] * (float)s.d.h); g.Uniform2f(loc(r, p, "u_jit"), s.jit[0], s.jit[1]); g.Uniform2f(loc(r, p, "u_px"), (float)s.d.w, (float)s.d.h); g.Uniform2f(loc(r, p, "u_scale"), s.scale[0], s.scale[1]);
     g.Uniform3f(loc(r, p, "u_set_lo"), r.set_lo[0] - .10f, r.set_lo[1] - .03f, r.set_lo[2] - .10f); g.Uniform3f(loc(r, p, "u_set_hi"), r.set_hi[0] + .10f, r.set_hi[1] + 9.f, r.set_hi[2] + .10f);
     g.Uniform3f(loc(r, p, "u_eye"), s.eye.x, s.eye.y, s.eye.z); g.Uniform3f(loc(r, p, "u_amb"), s.amb[0], s.amb[1], s.amb[2]); g.Uniform1i(loc(r, p, "u_ln"), s.lamps);
     g.Uniform4fv(loc(r, p, "u_lp"), 8, s.lp); g.Uniform4fv(loc(r, p, "u_lc"), 8, s.lc); g.Uniform4fv(loc(r, p, "u_ld"), 8, s.ld); g.Uniform2fv(loc(r, p, "u_lx"), 8, s.lx);
     g.Uniform1f(loc(r, p, "u_pass"), s.traced ? 1.f : 0.f); g.Uniform1f(loc(r, p, "u_pack"), r.pack_ready ? 1.f : 0.f); g.Uniform4fv(loc(r, p, "u_tile"), kTiles, r.tiles);
-    bind(r, p, "u_depth", 0, TEX2D, s.depth); bind(r, p, "u_scene", 1, TEX2D, s.d.scene_tex); bind(r, p, "u_show", 2, TEX2D, r.show.tex);
 }
 void full(Renderer &r) { r.gl.BindVertexArray(r.vao_none); r.gl.DrawArrays(4, 0, 3); r.gl.BindVertexArray(r.vao); ++r.rep.draws; }
 
@@ -1004,48 +1036,116 @@ bool openings(Renderer &r, const Scene &c, GLuint p, int s) {
     r.gl.Uniform4fv(loc(r, p, "u_open"), kMost * 3, v); r.gl.Uniform2iv(loc(r, p, "u_of"), kParts, of);
     return !pick.empty();
 }
-/* Organs, bones, scraps and stumps, one call a kind, then gut and sinew. */
+/* The four sides of the picture and the lens: is anything of a ball inside? */
+struct Sides {
+    float n[5][4], len[5];
+    explicit Sides(const float vp[16]) {
+        for (int k = 0; k < 5; ++k) {
+            for (int c = 0; c < 4; ++c) n[k][c] = vp[c * 4 + 3] + (k == 4 ? 0.f : (k & 1 ? -1.f : 1.f) * vp[c * 4 + k / 2]);
+            len[k] = std::sqrt(n[k][0] * n[k][0] + n[k][1] * n[k][1] + n[k][2] * n[k][2]);
+        }
+    }
+    bool show(V3 p, float r) const {
+        for (int k = 0; k < 5; ++k) if (n[k][0] * p.x + n[k][1] * p.y + n[k][2] * p.z + n[k][3] < -r * len[k]) return false;
+        return true;
+    }
+};
+/* Organs, bones, scraps and stumps, one call a kind and detail, then gut and sinew. Each piece has the corners its own size in the
+ * picture asks for. By the nearest of its kind, hundreds of scraps were drawn with a thousand triangles each that no pixel could show. */
 void pieces_draw(Renderer &r, const Scene &c) {
     Gl &g = r.gl;
     const GutsStream &q = r.stream;
+    const Sides sides(c.vp);
     const auto pictures = [&](GLuint p) { bind(r, p, "u_col", 3, TEXARR, r.t_colour); bind(r, p, "u_det", 4, TEXARR, r.t_detail); };
+    struct Batch { const PropMesh *mesh; int lod, first, count; };
+    static thread_local std::vector<Batch> batches;
+    bool some = false;
     if (r.pack_ready && !q.chunks.empty()) {
-        use(r, c, r.p_prop); pictures(r.p_prop);
-        g.BindVertexArray(r.vao_prop);
-        g.BindBuffer(VBUF, r.vbo_chunk);
-        g.BufferData(VBUF, (ptrdiff_t)(q.chunks.size() * sizeof(ChunkGpu)), q.chunks.data(), 0x88E0);
+        static thread_local std::vector<const ChunkGpu *> of[3];
+        std::vector<ChunkGpu> &out = r.seen_chunks;
+        out.clear(); batches.clear();
         for (const ChunkBatch &b : q.batches) {
             const PropMesh &m = r.mesh[(size_t)b.prop];
-            float large = 0;                       /* how tall the biggest of them stands, in pixels */
+            const float half = length(prop_info(b.prop).half);
+            for (auto &l : of) l.clear();
             for (int i = b.first; i < b.first + b.count; ++i) {
                 const ChunkGpu &k = q.chunks[(size_t)i];
-                const V3 e = V3{k.p[0], k.p[1], k.p[2]} - c.eye;
-                large = std::max(large, length(prop_info(b.prop).half) * k.scale / std::max(.2f, length(e)) * c.scale[1] * (float)c.d.h);
+                const V3 p{k.p[0], k.p[1], k.p[2]};
+                const float size = half * k.scale;
+                if (!sides.show(p, size * 1.3f + .01f)) continue;
+                const float tall = size / std::max(.2f, length(p - c.eye)) * c.scale[1] * (float)c.d.h;      /* in pixels */
+                of[tall > 170 ? 0 : tall > 55 ? 1 : 2].push_back(&k);
             }
-            const int lod = large > 170 ? 0 : large > 55 ? 1 : 2;
-            for (GLuint k = 0; k < 6; ++k) attrib(g, 4 + k, 4, sizeof(ChunkGpu), (size_t)b.first * sizeof(ChunkGpu) + k * 16u, 1);
-            g.Uniform1f(loc(r, r.p_prop, "u_layer"), (float)m.layer);
-            g.DrawElementsInstancedBaseVertex(4, (GLsizei)m.count[lod], 0x1403, (const void *)(size_t)(m.first[lod] * 2u), b.count, m.base);
-            ++r.rep.draws;
+            for (int l = 0; l < 3; ++l) if (!of[l].empty()) {
+                batches.push_back({&m, l, (int)out.size(), (int)of[l].size()});
+                for (const ChunkGpu *k : of[l]) out.push_back(*k);
+            }
         }
-        g.BindVertexArray(r.vao);
+        if (!out.empty()) {
+            g.BindVertexArray(r.vao_prop);
+            g.BindBuffer(VBUF, r.vbo_chunk);
+            g.BufferData(VBUF, (ptrdiff_t)(out.size() * sizeof(ChunkGpu)), out.data(), 0x88E0);
+            g.BindVertexArray(r.vao);
+        }
+        some = !out.empty();
     }
-    if (q.rope_count) {
+    int count = 0, brief = 0;
+    r.seen_ropes.clear();
+    for (int i = 0; i < q.rope_count; ++i) {
+        const float *const v = q.ropes.data() + (size_t)i * kRopeTexels * 4;
+        V3 lo{v[0], v[1], v[2]}, hi = lo;
+        for (int k = 1; k < kRopeNodes; ++k) { const float *n = v + k * 12; lo = {std::min(lo.x, n[0]), std::min(lo.y, n[1]), std::min(lo.z, n[2])}; hi = {std::max(hi.x, n[0]), std::max(hi.y, n[1]), std::max(hi.z, n[2])}; }
+        if (!sides.show((lo + hi) * .5f, length(hi - lo) * .55f + .08f)) continue;
+        r.seen_ropes.insert(r.seen_ropes.end(), v, v + kRopeTexels * 4);
+        ++count; brief += i < q.rope_short;
+    }
+    if (count) {
         g.ActiveTexture(0x84C0); g.BindTexture(TEX2D, r.t_nodes);
         g.PixelStorei(0x0CF5, 4);
-        g.TexSubImage2D(TEX2D, 0, 0, 0, kRopeTexels, q.rope_count, RGBA, F32, q.ropes.data());
-        use(r, c, r.p_rope); pictures(r.p_rope);
-        bind(r, r.p_rope, "u_nodes", 5, TEX2D, r.t_nodes);
+        g.TexSubImage2D(TEX2D, 0, 0, 0, kRopeTexels, count, RGBA, F32, r.seen_ropes.data());
+    }
+    if (!some && !count) return;
+    const auto props = [&](GLuint p, bool paint) {
+        use(r, c, p);
+        if (paint) pictures(p);
+        g.BindVertexArray(r.vao_prop);
+        g.BindBuffer(VBUF, r.vbo_chunk);
+        const auto from = [&](size_t first) { for (GLuint k = 0; k < 6; ++k) attrib(g, 4 + k, 4, sizeof(ChunkGpu), first * sizeof(ChunkGpu) + k * 16u, 1); };
+        if (g.DrawElementsFrom) from(0);
+        float layer = -1;
+        for (const Batch &b : batches) {
+            if (paint && layer != (float)b.mesh->layer) g.Uniform1f(loc(r, p, "u_layer"), layer = (float)b.mesh->layer);
+            const void *const at = (const void *)(size_t)(b.mesh->first[b.lod] * 2u);
+            if (g.DrawElementsFrom) g.DrawElementsFrom(4, (GLsizei)b.mesh->count[b.lod], 0x1403, at, b.count, b.mesh->base, (GLuint)b.first);
+            else { from((size_t)b.first); g.DrawElementsInstancedBaseVertex(4, (GLsizei)b.mesh->count[b.lod], 0x1403, at, b.count, b.mesh->base); }
+            ++r.rep.draws;
+        }
+    };
+    const auto ropes = [&](GLuint p, bool paint) {
+        use(r, c, p);
+        if (paint) pictures(p);
+        bind(r, p, "u_nodes", 5, TEX2D, r.t_nodes);
         g.BindVertexArray(r.vao_none);
         for (int long_ = 0; long_ < 2; ++long_) {
-            const int n = long_ ? q.rope_count - q.rope_short : q.rope_short;
+            const int n = long_ ? count - brief : brief;
             if (!n) continue;
-            g.Uniform1i(loc(r, r.p_rope, "u_first"), long_ ? q.rope_short : 0);
+            g.Uniform1i(loc(r, p, "u_first"), long_ ? brief : 0);
             r.cord.draw(g, ((long_ ? kRopeNodes : kShortRope) - 1) * 4, n);
             ++r.rep.draws;
         }
-        g.BindVertexArray(r.vao);
-    }
+    };
+    /* They lie in heaps, and flesh is dear to paint: first only how near each spot is, then the paint of what is nearest. */
+    lap(r, "heap");
+    g.ColorMask(0, 0, 0, 0);
+    if (some) props(r.p_prop_z, false);
+    if (count) ropes(r.p_rope_z, false);
+    g.ColorMask(1, 1, 1, 1); g.DepthMask(0); g.DepthFunc(0x0202);
+    lap(r, "pieces");
+    if (some) props(r.p_prop, true);
+    lap(r, "ropes");
+    if (count) ropes(r.p_rope, true);
+    g.DepthMask(1); g.DepthFunc(0x0201);
+    g.BindVertexArray(r.vao);
 }
 /* Bursts: the sheet, then the beads it turns into. */
 void bursts_draw(Renderer &r, const Scene &c, double time) {
@@ -1103,9 +1203,9 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     std::copy(vm, vm + 9, c.view);
     for (int i = 0; i < 3; ++i) { const V3 row{V[i * 3], V[i * 3 + 1], V[i * 3 + 2]}; c.eye = c.eye - row * (f.view_t[i] / std::max(1e-6f, dot(row, row))); }
     light_up(c, d.now);
+    c.id = ++r.scenes;
 
-    GLint cull = 0, func = 0x0201;
-    g.GetIntegerv(0x0B44, &cull); g.GetIntegerv(0x0B74, &func);
+    /* The console's side never culls, writes depth and names its depth test before each use: what is left here is that, unasked. */
     g.BindVertexArray(r.vao);
     g.Disable(DEPTH); g.Disable(BLEND); g.Disable(0x0B44); g.ColorMask(1, 1, 1, 1);
     feed_pack(r);
@@ -1135,11 +1235,10 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     g.Viewport(0, 0, w, h);
     {                                        /* the wall behind black texels; every surface of an in-between picture */
         if (!target(r, r.zown, w, h, 0x8230, 0x8227, F32, false, 8) || !target(r, r.zmix, w, h, 0x8230, 0x8227, F32, false, 8)) {
-            if (cull) g.Enable(0x0B44);
-            g.DepthFunc((GLenum)func);
             fail(r, "Out of video memory. Using original effects.");
             return false;
         }
+        lap(r, "own");
         const float far4[4] = {1e9f, 1e9f, 1e9f, 1e9f};
         g.BindFramebuffer(FBO, r.zown.fbo);
         g.ClearBufferfv(COLORBUF, 0, far4);
@@ -1147,6 +1246,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         if (f.arena && r.arena_verts) { use(r, c, r.p_za); arena_draw(r, f, r.p_za, r.vbo_arena, r.arena_verts); }
         if (half) for (int s = 0; s < kSlots; ++s) if (drawn(s)) { use(r, c, r.p_zs); skin_draw(r, c, r.p_zs, s); }
         g.Disable(BLEND); g.BlendEquation(0x8006);
+        lap(r, "zfix");
         g.BindFramebuffer(FBO, r.zmix.fbo);
         g.UseProgram(r.p_zfix);
         bind(r, r.p_zfix, "u_own", 0, TEX2D, r.zown.tex); bind(r, r.p_zfix, "u_depth", 1, TEX2D, d.seen_tex ? d.seen_tex : d.depth_tex); bind(r, r.p_zfix, "u_mask", 2, TEX2D, d.mask_tex); bind(r, r.p_zfix, "u_scene", 3, TEX2D, d.scene_tex);
@@ -1212,6 +1312,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         full(r); g.Viewport(0, 0, w, h);
     }
 
+    lap(r, "clear");
     /* wet surfaces, openings and pieces, all attachments of one framebuffer */
     guts_streams(r.guts, f, alpha, r.stream);
     guts_clear_lens(r.stream, c.eye);
@@ -1220,7 +1321,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
      * The console's own depth has none, so the shaders look it up where the pixel would be without. */
     float still[16];
     std::copy(c.vp, c.vp + 16, still);
-    if (c.traced) { tklight::next_shift(c.jit); for (int i = 0; i < 4; ++i) for (int k = 0; k < 2; ++k) c.vp[i * 4 + k] += 2 * c.jit[k] * still[i * 4 + 3]; }
+    if (c.traced) { tklight::next_shift(c.jit); for (int i = 0; i < 4; ++i) for (int k = 0; k < 2; ++k) c.vp[i * 4 + k] += 2 * c.jit[k] * still[i * 4 + 3]; c.id = ++r.scenes; }
     const bool torn = !r.guts.wounds().empty(), solids = (r.pack_ready && !r.stream.chunks.empty()) || r.stream.rope_count;
     attach(r, r.surf_n, {&r.surf_m, &r.flesh, &r.solid, c.traced ? &r.moved : nullptr}, &r.zbuf);
     for (int i = 0; i < (c.traced ? 5 : 4); ++i) g.ClearBufferfv(COLORBUF, i, zero);
@@ -1234,6 +1335,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     }
     if (marked && f.arena && r.arena_verts) {
         where_send(r);
+        lap(r, "arena");
         use(r, c, r.p_arena);
         bind(r, r.p_arena, "u_where", 5, TEX2D, r.t_where); bind(r, r.p_arena, "u_atlas", 3, TEX2D, r.atlas.tex); bind(r, r.p_arena, "u_film", 4, TEX2D, r.film.tex);
         g.Uniform1f(loc(r, r.p_arena, "u_flow_time"), ((float)f.tick - 1.f + alpha) * kTickSec);
@@ -1243,9 +1345,8 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     /* The scene depth admits a margin for the console's projection. Inside that
      * margin only the nearest skin owns a pixel, even when it is clean. */
     const bool skins = marked || torn || burning;
-    GLint write_depth = 1;
+    lap(r, "skin");
     if (skins || solids) {
-        g.GetIntegerv(0x0B72, &write_depth);
         g.DepthMask(1); g.DepthFunc(0x0201); g.Enable(DEPTH);
         g.ClearBufferfv(0x1801, 0, one4);
     }
@@ -1261,10 +1362,12 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     }
     if (solids) {
         if (skins) g.ClearBufferfv(0x1801, 0, one4);     /* pieces have their own depth test */
+        lap(r, "sort");
         pieces_draw(r, c);
+        lap(r, "zall");
     }
     if (skins || solids) {
-        g.Disable(DEPTH); g.DepthFunc((GLenum)func); g.DepthMask((GLboolean)write_depth);
+        g.Disable(DEPTH); g.DepthFunc(0x0203);
     }
     if (solids) {
         attach(r, r.zall, {}, nullptr);
@@ -1274,7 +1377,8 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         c.depth = r.zall.tex;
     }
     for (int u = 5; u >= 3; --u) { g.ActiveTexture(0x84C0u + (GLenum)u); g.BindTexture(TEXARR, 0); }
-    std::copy(still, still + 16, c.vp); c.jit[0] = c.jit[1] = 0;
+    std::copy(still, still + 16, c.vp); c.jit[0] = c.jit[1] = 0; c.id = ++r.scenes;
+    lap(r, "fluid");
 
     stamp(r, 3);
     /* liquid in flight */
@@ -1293,7 +1397,6 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     if (!r.liquid.empty()) {
         /* Resolve the nearest part of the moving surface before accumulating
          * the finer spray. Scene depth still clips the floor and fighters. */
-        g.GetIntegerv(0x0B72, &write_depth);
         g.DepthMask(1); g.DepthFunc(0x0201); g.Enable(DEPTH);
         g.ClearBufferfv(0x1801, 0, one4);
         use(r, c, r.p_liquid);
@@ -1304,7 +1407,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         attrib(g, 1, 3, sizeof(LiquidVertex), offsetof(LiquidVertex, n), 0);
         g.DrawArrays(4, 0, (GLsizei)r.liquid.size());
         ++r.rep.draws;
-        g.Disable(DEPTH); g.DepthFunc((GLenum)func); g.DepthMask((GLboolean)write_depth);
+        g.Disable(DEPTH); g.DepthFunc(0x0203);
         g.FramebufferTexture2D(FBO, 0x8D00, TEX2D, 0, 0);
     }
     use(r, c, r.p_fluid);
@@ -1339,6 +1442,7 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
     r.rep.fine_live = r.clock < r.fine_until ? (r.compute ? r.fine_high : kFineCpu) : 0;
 
     stamp(r, 4);
+    lap(r, nullptr);
     /* mist */
     build_mist(f, alpha, r.mists);
     float z0 = 1e9f, z1 = 0;
@@ -1361,7 +1465,6 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         ++r.rep.draws;
     }
     g.Disable(BLEND);
-    if (cull) g.Enable(0x0B44);
     g.Viewport(0, 0, w, h);
     stamp(r, 5);
 
@@ -1451,7 +1554,8 @@ extern "C" int psx_title_gore_draw(const PsxTitleGoreDraw *d) {
     if (!f || d->w < 16 || d->h < 16) { live_report(r.rep); return 0; }
     const auto t0 = std::chrono::steady_clock::now();
     Gl &g = r.gl;
-    while (g.GetError()) {}
+    const bool ask = r.rep.frames < 60 || r.rep.frames % 64 == 1;      /* for errors: often at first, then once a second */
+    while (ask && g.GetError()) {}
     stamp(r, 0, f->tick);
     r.held = f;
     const bool any = draw(r, *d, *shown);
@@ -1463,7 +1567,7 @@ extern "C" int psx_title_gore_draw(const PsxTitleGoreDraw *d) {
     for (int u = 9; u >= 0; --u) { g.ActiveTexture(0x84C0u + (GLenum)u); g.BindTexture(TEX2D, 0); }
     g.BindBuffer(VBUF, 0); g.BindVertexArray(0); g.UseProgram(0);
     d->bind_window();
-    if (const GLenum e = g.GetError()) { char m[96]; std::snprintf(m, sizeof m, "OpenGL error %04X. Using original effects.", e); std::fprintf(stdout, "thrillkill gore: %s\n", m); fail(r, m); }
+    if (const GLenum e = ask ? g.GetError() : 0) { char m[96]; std::snprintf(m, sizeof m, "OpenGL error %04X. Using original effects.", e); std::fprintf(stdout, "thrillkill gore: %s\n", m); fail(r, m); }
     r.rep.cpu_ms += (std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count() - r.rep.cpu_ms) * .1f;
     live_report(r.rep);
     return r.presented;
@@ -1507,7 +1611,7 @@ extern "C" void psx_title_gore_release(int lost) {
         for (const GLuint b : {r.vbo_stamp, r.vbo_arena, r.vbo_splat, r.vbo_mist, r.fine, r.planes, r.dense, r.dense_q, r.dense_l, r.vbo_prop, r.ibo_prop, r.vbo_chunk, r.ibo_grid}) g.DeleteBuffers(1, &b);
         g.DeleteBuffers(kSlots, r.vbo_skin);
         g.DeleteBuffers(1, &r.film_pbo); g.DeleteBuffers(1, &r.where_pbo);
-        for (const GLuint p : {r.p_stamp, r.p_arena, r.p_skin, r.p_liquid, r.p_fluid, r.p_mist, r.p_comp, r.p_copy, r.p_za, r.p_zs, r.p_zfix, r.p_fill, r.p_tint, r.p_over, r.p_later, r.p_prop, r.p_rope, r.p_sheet, r.p_bead, r.p_zall, r.p_show, r.p_base, r.c_emit, r.c_step, r.c_pbf}) if (p) g.DeleteProgram(p);
+        for (const GLuint p : {r.p_stamp, r.p_arena, r.p_skin, r.p_liquid, r.p_fluid, r.p_mist, r.p_comp, r.p_copy, r.p_za, r.p_zs, r.p_zfix, r.p_fill, r.p_tint, r.p_over, r.p_later, r.p_prop_z, r.p_rope_z, r.p_prop, r.p_rope, r.p_sheet, r.p_bead, r.p_zall, r.p_show, r.p_base, r.c_emit, r.c_step, r.c_pbf}) if (p) g.DeleteProgram(p);
     }
     r = Renderer{};
     live_report(r.rep);

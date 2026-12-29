@@ -108,6 +108,7 @@ bool walk(const Ram &m, uint32_t page, Snapshot &s) {
     }
 }
 
+std::atomic<int> g_costumes[4];      /* tk_front_set_costumes() */
 int fighter_of(int character) { return character >= 0 && character < 11 ? kRoster[character] : -1; }
 
 void read_places(const Ram &m, Snapshot &s) {
@@ -116,6 +117,7 @@ void read_places(const Ram &m, Snapshot &s) {
     for (uint32_t i = 0; i < 4; ++i) {
         Snapshot::Place &p = s.place[i]; const int who = m.i(kCharacter + 4 * i), picked = m.i(kCostume + 4 * i), costume = picked & 3, shown = m.i(kPortrait + 4 * i); const uint32_t list = m.u(kPlaces + 4 * i);
         p.state = m.i(kState + 4 * i); p.fighter = fighter_of(who); p.costume = costume; p.hidden = picked > 3; if (who >= 0 && who < 11) p.costumes = std::clamp(m.i(0x801CA6B8 + 4 * (uint32_t)who), 1, 4);
+        if (const int all = g_costumes[i].load()) { p.costumes = all; p.costume = std::clamp(picked, 0, all - 1); p.hidden = false; }      /* the cheat: the secret ones are part of the row */
         p.team = std::clamp(m.i(kTeam + 4 * i), -1, 1);
         if (selects && m.has(list, 5 * kWidget)) {
             const Widget face{list + kWidget, m};
@@ -407,6 +409,7 @@ using namespace tkfront;
 extern "C" {
 void tk_front_set_wanted(int on) { g_wanted.store(on != 0); }
 int  tk_front_wanted(void) { return g_wanted.load(); }
+void tk_front_set_costumes(int seat, int count) { if (seat >= 0 && seat < 4) g_costumes[seat].store(std::clamp(count, 0, 6)); }
 void tk_front_set_ready(int on) { g_ready.store(on != 0); }
 int  tk_front_forged(void) { return g_wanted.load() && g_ready.load(); }
 void tk_front_leave(void) { std::lock_guard<std::mutex> l(g_mu); g_now.reset(); g_before.reset(); g_last.reset(); }

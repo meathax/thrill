@@ -179,6 +179,18 @@ index a2eac34..2627f27 100644
  /* True while a CD read is armed with XA/FMV mode bits (or XA already
   * streaming). Netplay uses this to arm no-invent / refuse tip episodes
   * before the first MDEC colour decode — MotK intro invent≠Start at FMV
+diff --git a/runtime/include/execution_counts.h b/runtime/include/execution_counts.h
+index 35e974a..4e33cbe 100644
+--- a/runtime/include/execution_counts.h
++++ b/runtime/include/execution_counts.h
+@@ -17,4 +17,7 @@ void psx_execution_counts(uint64_t *native_count, uint64_t *interpreted,
+ #ifdef __cplusplus
+ }
+ #endif
++/* Every generated file comes through here after cpu_state.h, which defines
++ * PGXP_ALU. pgxp_hooks.h itself names the overlay cache and stays as it is. */
++#include "pgxp_known_alu.h"
+ #endif
 diff --git a/runtime/include/freeze_heartbeat.h b/runtime/include/freeze_heartbeat.h
 index e674799..6b0285c 100644
 --- a/runtime/include/freeze_heartbeat.h
@@ -824,6 +836,87 @@ index 5717c81..f3aee06 100644
  /* SPU regs+RAM and MDEC — in snaps but not core/av; pin zlib skew with matched
   * core/av was this. Baseline dig_c / live dig carry aux.
   * MDEC snap age is guest-cycle relative (not host s_frame_count).
+diff --git a/runtime/include/pgxp_known_alu.h b/runtime/include/pgxp_known_alu.h
+new file mode 100644
+index 0000000..37e9ba4
+--- /dev/null
++++ b/runtime/include/pgxp_known_alu.h
+@@ -0,0 +1,75 @@
++/* PGXP_ALU for generated code: the instruction word is a literal there, so its
++ * class is known when the site is compiled and the call goes straight to the
++ * body for that class. psx_pgxp_alu() decodes the same word at run time, some
++ * hundred thousand times a frame. Both run the same code (pgxp.cpp). Not for
++ * overlay DLLs: they reach the host through the PGXPHooks table only. */
++#ifndef PGXP_KNOWN_ALU_H
++#define PGXP_KNOWN_ALU_H
++
++#include <stdint.h>
++#include "pgxp_hooks.h"
++
++#if defined(PSX_PGXP) && PSX_PGXP && !defined(PSX_OVERLAY_DLL_BUILD) && defined(__GNUC__)
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++#define PGXP_KNOWN(name) void name(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2)
++PGXP_KNOWN(psx_pgxp_alu_addiu);
++PGXP_KNOWN(psx_pgxp_alu_li);      /* addiu rt, $zero, imm */
++PGXP_KNOWN(psx_pgxp_alu_andi);
++PGXP_KNOWN(psx_pgxp_alu_ori);
++PGXP_KNOWN(psx_pgxp_alu_lui);
++PGXP_KNOWN(psx_pgxp_alu_slti);    /* and sltiu: no precise result either way */
++PGXP_KNOWN(psx_pgxp_alu_addu);
++PGXP_KNOWN(psx_pgxp_alu_move);    /* addu rd, rs, $zero */
++PGXP_KNOWN(psx_pgxp_alu_subu);
++PGXP_KNOWN(psx_pgxp_alu_and);
++PGXP_KNOWN(psx_pgxp_alu_or);
++PGXP_KNOWN(psx_pgxp_alu_slt);     /* and sltu */
++PGXP_KNOWN(psx_pgxp_alu_sll);
++PGXP_KNOWN(psx_pgxp_alu_srl);
++PGXP_KNOWN(psx_pgxp_alu_sra);
++#undef PGXP_KNOWN
++#ifdef __cplusplus
++}
++#endif
++
++static inline __attribute__((always_inline)) void psx_pgxp_alu_at(struct CPUState *cpu,
++        uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2) {
++    const uint32_t rs = (instr >> 21) & 31u, rt = (instr >> 16) & 31u;
++    switch (instr >> 26) {
++    case 0x00:
++        switch (instr & 63u) {
++        case 0x00: psx_pgxp_alu_sll(instr, result, s1, s2); return;
++        case 0x02: psx_pgxp_alu_srl(instr, result, s1, s2); return;
++        case 0x03: psx_pgxp_alu_sra(instr, result, s1, s2); return;
++        case 0x20: case 0x21:
++            if (rs != 0 && rt == 0) psx_pgxp_alu_move(instr, result, s1, s2);
++            else psx_pgxp_alu_addu(instr, result, s1, s2);
++            return;
++        case 0x22: case 0x23: psx_pgxp_alu_subu(instr, result, s1, s2); return;
++        case 0x24: psx_pgxp_alu_and(instr, result, s1, s2); return;
++        case 0x25: psx_pgxp_alu_or(instr, result, s1, s2); return;
++        case 0x2A: case 0x2B: psx_pgxp_alu_slt(instr, result, s1, s2); return;
++        default: break;
++        }
++        break;
++    case 0x08: case 0x09:
++        if (rs == 0) psx_pgxp_alu_li(instr, result, s1, s2);
++        else psx_pgxp_alu_addiu(instr, result, s1, s2);
++        return;
++    case 0x0A: case 0x0B: psx_pgxp_alu_slti(instr, result, s1, s2); return;
++    case 0x0C: psx_pgxp_alu_andi(instr, result, s1, s2); return;
++    case 0x0D: psx_pgxp_alu_ori(instr, result, s1, s2); return;
++    case 0x0F: psx_pgxp_alu_lui(instr, result, s1, s2); return;
++    default: break;
++    }
++    psx_pgxp_alu(cpu, instr, result, s1, s2);
++}
++
++#undef PGXP_ALU
++#define PGXP_ALU(instr, res, s1, s2) psx_pgxp_alu_at(cpu, (instr), (res), (s1), (s2))
++
++#endif
++#endif /* PGXP_KNOWN_ALU_H */
 diff --git a/runtime/include/postfx_chain.h b/runtime/include/postfx_chain.h
 index 0c87a32..2242015 100644
 --- a/runtime/include/postfx_chain.h
@@ -2414,6 +2507,74 @@ index b4ea718..53d4915 100644
      pst_r_init(&r, p + prefix, len - prefix);
      if (!pst_r_u32(&r, &magic) || magic != 0x32464443u) return 0;
      for (int n = 0; n < 3; n++) {
+diff --git a/runtime/src/crc32.c b/runtime/src/crc32.c
+index ebb1934..b023fca 100644
+--- a/runtime/src/crc32.c
++++ b/runtime/src/crc32.c
+@@ -60,6 +60,48 @@ static void crc32_init_table8(void) {
+     s_table8_ready = 1;
+ }
+ 
++/* Carry-less multiplication, where the processor has it: folds 64 bytes at a
++ * time (Intel, "Fast CRC Computation for Generic Polynomials Using PCLMULQDQ",
++ * with that paper's constants for the reflected polynomial above). Same value
++ * for the same bytes, several times the speed of the tables. Every tick of an
++ * online match, and every tick of a repair, takes the CRC of all RAM. */
++#if (defined(__x86_64__) || defined(_M_X64)) && defined(__GNUC__)
++#define CRC32_FOLDS 1
++#include <emmintrin.h>
++#include <smmintrin.h>
++#include <wmmintrin.h>
++
++__attribute__((target("pclmul,sse4.1")))
++static uint32_t crc32_fold(uint32_t crc, const uint8_t *data, size_t len) {   /* len: at least 64, whole 16s */
++    const __m128i by4 = _mm_set_epi64x(0x1c6e41596, 0x154442bd4);
++    const __m128i by1 = _mm_set_epi64x(0x0ccaa009e, 0x1751997d0);
++    const __m128i low = _mm_setr_epi32(~0, 0, ~0, 0);
++    __m128i x[4], t;
++    int i;
++    for (i = 0; i < 4; ++i) x[i] = _mm_loadu_si128((const __m128i *)(const void *)(data + 16 * i));
++    x[0] = _mm_xor_si128(x[0], _mm_cvtsi32_si128((int)crc));
++    for (data += 64, len -= 64; len >= 64; data += 64, len -= 64)
++        for (i = 0; i < 4; ++i)
++            x[i] = _mm_xor_si128(_mm_xor_si128(_mm_clmulepi64_si128(x[i], by4, 0x00), _mm_clmulepi64_si128(x[i], by4, 0x11)),
++                                 _mm_loadu_si128((const __m128i *)(const void *)(data + 16 * i)));
++    t = x[0];
++    for (i = 1; i < 4; ++i)
++        t = _mm_xor_si128(_mm_xor_si128(_mm_clmulepi64_si128(t, by1, 0x00), _mm_clmulepi64_si128(t, by1, 0x11)), x[i]);
++    for (; len >= 16; data += 16, len -= 16)
++        t = _mm_xor_si128(_mm_xor_si128(_mm_clmulepi64_si128(t, by1, 0x00), _mm_clmulepi64_si128(t, by1, 0x11)),
++                          _mm_loadu_si128((const __m128i *)(const void *)data));
++    /* 128 bits to 64, 64 to 32 (Barrett). */
++    t = _mm_xor_si128(_mm_srli_si128(t, 8), _mm_clmulepi64_si128(t, by1, 0x10));
++    t = _mm_xor_si128(_mm_srli_si128(t, 4), _mm_clmulepi64_si128(_mm_and_si128(t, low), _mm_set_epi64x(0, 0x163cd6124), 0x00));
++    {
++        const __m128i poly = _mm_set_epi64x(0x1f7011641, 0x1db710641);
++        __m128i q = _mm_clmulepi64_si128(_mm_and_si128(t, low), poly, 0x10);
++        q = _mm_clmulepi64_si128(_mm_and_si128(q, low), poly, 0x00);
++        return (uint32_t)_mm_extract_epi32(_mm_xor_si128(t, q), 1);
++    }
++}
++#endif
++
+ /* Incremental update over a raw (un-finalized) running CRC. Start from
+  * 0xFFFFFFFF, fold each chunk through crc32_update, then XOR the result with
+  * 0xFFFFFFFF to finalize. Lets a multi-range hash (e.g. a function's
+@@ -75,6 +117,14 @@ uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len) {
+     if (!s_table_ready) crc32_init_table();
+     if (!s_table8_ready) crc32_init_table8();
+ 
++#ifdef CRC32_FOLDS
++    if (len >= 64 && __builtin_cpu_supports("pclmul") && __builtin_cpu_supports("sse4.1")) {
++        const size_t whole = len & ~(size_t)15;
++        crc = crc32_fold(crc, data, whole);
++        data += whole;
++        len -= whole;
++    }
++#endif
+     while (len >= 8) {
+         uint32_t b0 = data[0] ^ (uint8_t)(crc);
+         uint32_t b1 = data[1] ^ (uint8_t)(crc >> 8);
 diff --git a/runtime/src/debug_server.c b/runtime/src/debug_server.c
 index 7b26346..67f42f8 100644
 --- a/runtime/src/debug_server.c
@@ -14354,6 +14515,300 @@ index 52e57a7..25d8d6d 100644
      crc_cpu = crc32_update(crc_cpu, (const uint8_t*)cpu->gte_ctrl, sizeof(cpu->gte_ctrl));
  
      {
+diff --git a/runtime/src/pgxp.cpp b/runtime/src/pgxp.cpp
+index ded7324..3dff879 100644
+--- a/runtime/src/pgxp.cpp
++++ b/runtime/src/pgxp.cpp
+@@ -34,6 +34,7 @@
+ 
+ #include "pgxp.h"
+ #include "pgxp_hooks.h"
++#include "pgxp_known_alu.h"
+ #include "pgxp_deprecation.hpp"
+ #include "cpu_state.h"
+ #include "psx_memory.h"
+@@ -1579,6 +1580,12 @@ static void alu_bitwise(PGXPValue *dst, const PGXPValue *a, uint32_t s1,
+ 
+ static const PGXPValue kNoShadow = {};
+ 
++#if defined(__GNUC__)
++#define PGXP_INLINE inline __attribute__((always_inline))
++#else
++#define PGXP_INLINE inline
++#endif
++
+ /* Snapshot a source GPR shadow: the destination may alias a source (in-place
+  * ops such as `or t2, t2, t9` or `addiu t0, t0, 4`), and it is reset before
+  * the sources are read. */
+@@ -1588,6 +1595,23 @@ static inline const PGXPTemp *gpr_shadow(uint32_t r, PGXPTemp *copy) {
+     return copy;
+ }
+ 
++/* The same for one instruction's operand, copied only where the destination
++ * is about to overwrite it. */
++static inline const PGXPValue *gpr_operand(uint32_t r, uint32_t dst, PGXPValue *copy) {
++    if (r == 0 || s_gpr[r].gen != s_gen || !s_gpr[r].flags) return &kNoShadow;
++    if (r != dst) return &s_gpr[r];
++    *copy = s_gpr[r];
++    return copy;
++}
++
++/* MOVE idiom: the whole shadow, depth and source too. */
++static inline void move_shadow(uint32_t dst, uint32_t r, uint32_t result) {
++    if (r != 0 && s_gpr[r].gen == s_gen) {
++        if (r != dst) pv_copy(&s_gpr[dst], &s_gpr[r]);
++        pv_validate(&s_gpr[dst], result);
++    } else pv_reset(&s_gpr[dst], result);
++}
++
+ /* Scalar tier for one ALU op (cpu-mode): the destination register and the
+  * precise value of the result, when an operand carries a precise value and the
+  * op is exact arithmetic on it (no 32-bit wrap). Operands follow the hook
+@@ -1595,7 +1619,7 @@ static inline const PGXPTemp *gpr_shadow(uint32_t r, PGXPTemp *copy) {
+  * s1 = rt, s2 = shamt (or rs for the variable forms); MF/MT HI/LO s1 = the
+  * moved value. Computed before the half tier resets the destination, which
+  * may alias a source. */
+-static int alu_scalar(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2,
++static PGXP_INLINE int alu_scalar(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2,
+                       int *dst_reg, double *out) {
+     const uint32_t op = f_op(instr);
+     int pa = 0, pb = 0;
+@@ -1672,37 +1696,30 @@ static int alu_scalar(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2,
+     return 0;
+ }
+ 
+-static void add_immediate_halves(PGXPValue *dst, const PGXPTemp *a,
++/* imm is not 0: that is a move. `a` may be `dst`: it is read first. */
++static inline void add_immediate_halves(PGXPValue *dst, const PGXPValue *a,
+         uint32_t result, uint32_t s1, int32_t imm) {
+-    if (imm == 0) {                        /* MOVE idiom                  */
+-        if (a->gen == s_gen) {
+-            pv_copy(dst, a);
+-            pv_validate(dst, result);
+-        } else pv_reset(dst, result);
+-        return;
+-    }
+     /* A negative immediate is a subtraction of its magnitude: checking
+      * carry on the sign-extended form would reject nearly every -N. */
+     int neg = imm < 0;
+     uint32_t mag = (uint32_t)(neg ? -imm : imm);
+-    if (!s_cpu_mode ||
+-        !halves_independent(s1, mag, result, neg) ||
+-        (!comp_tracked(a, s1, 0) && !comp_tracked(a, s1, 1))) {
++    const int tx = comp_tracked(a, s1, 0), ty = comp_tracked(a, s1, 1);
++    if (!s_cpu_mode || (!tx && !ty) || !halves_independent(s1, mag, result, neg)) {
+         pv_reset(dst, result);
+         return;
+     }
+-    int32_t dx = (int32_t)(mag & 0xFFFFu) << 16;
++    const int32_t dx = (int32_t)(mag & 0xFFFFu) << 16;
++    const int32_t x16 = comp16(a, s1, 0) + (neg ? -dx : dx);
++    const int32_t y16 = comp16(a, s1, 1);  /* no carry crossed: Y untouched */
++    const uint16_t derived = derived_bits(a, s1);
++    const uint16_t z = tx && ty && has_depth(a) ? a->z : 0;
+     pv_reset(dst, result);
+-    dst->x16 = comp16(a, s1, 0) + (neg ? -dx : dx);
+-    dst->y16 = comp16(a, s1, 1);           /* no carry crossed: Y untouched */
+-    dst->flags = (uint16_t)(PGXP_F_VXY | derived_bits(a, s1));
+-    if (comp_tracked(a, s1, 0) && comp_tracked(a, s1, 1))
+-        keep_depth(dst, a, nullptr);
+-    return;
++    dst->x16 = x16;
++    dst->y16 = y16;
++    dst->z = z;
++    dst->flags = (uint16_t)(PGXP_F_VXY | derived | (z ? PGXP_F_VZ : 0));
+ }
+ 
+-static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2);
+-
+ extern "C" void psx_pgxp_region_materialize(struct CPUState *cpu, uint32_t mask,
+         uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) {
+     if (!g_pgxp_active || !cpu) return;
+@@ -1754,25 +1771,9 @@ extern "C" void psx_pgxp_region_add_immediates(CPUState *cpu,
+     }
+ }
+ 
+-extern "C" void psx_pgxp_alu(struct CPUState *cpu, uint32_t instr,
+-                             uint32_t result, uint32_t s1, uint32_t s2) {
+-    (void)cpu;
+-    if (!g_pgxp_active) return;
+-    ++s_hook_stats.alu;
+-    flush_plain_writes();
+-    int dst = -1;
+-    double v = 0.0;
+-    const int has = s_cpu_mode && alu_scalar(instr, result, s1, s2, &dst, &v);
+-    alu_halves(instr, result, s1, s2);
+-    if (dst > 0 && dst < 34) {
+-        if (has) sc_set(&s_gpr_s[dst], v, result);
+-        else     sc_kill(&s_gpr_s[dst]);
+-    }
+-}
+-
+-static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2) {
++static PGXP_INLINE void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2) {
+     uint32_t op = f_op(instr);
+-    PGXPTemp ca, cb;
++    PGXPValue ca, cb;
+ 
+     if (op == 0) {                             /* SPECIAL                     */
+         uint32_t dst_reg = f_rd(instr);
+@@ -1802,24 +1803,28 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+         case 0x00: case 0x02: case 0x03:       /* SLL / SRL / SRA             */
+         case 0x04: case 0x06: case 0x07: {     /* SLLV / SRLV / SRAV          */
+             uint32_t sh = (funct < 4) ? f_shamt(instr) : (s2 & 31u);
+-            const PGXPTemp *src = gpr_shadow(rt, &ca);
+-            int right = (funct & 3u) != 0;
++            if (!s_cpu_mode || sh != 16) { pv_reset(dst, result); return; }
++            /* Read before the reset: rt may be the destination. */
++            const PGXPValue *src = &s_gpr[rt];
++            const int right = (funct & 3u) != 0;
++            if (rt == 0 || src->gen != s_gen) { pv_reset(dst, result); return; }
++            const int tracked = comp_tracked(src, s1, right);
++            const int32_t half = right ? src->y16 : src->x16;
++            const uint16_t flags = src->flags;
+             pv_reset(dst, result);
+-            if (!s_cpu_mode || sh != 16 || src->gen != s_gen)
+-                return;
+             if (!right) {                      /* << 16: low comp -> Y        */
+-                if (comp_tracked(src, s1, 0)) {
+-                    dst->y16 = src->x16;
++                if (tracked) {
++                    dst->y16 = half;
+                     dst->flags |= PGXP_F_VY;
+-                    if (src->flags & PGXP_F_DX) dst->flags |= PGXP_F_DY;
++                    if (flags & PGXP_F_DX) dst->flags |= PGXP_F_DY;
+                 }
+                 dst->x16 = 0;
+                 dst->flags |= PGXP_F_VX;       /* low half exactly zero       */
+             } else {                           /* >> 16: high comp -> X       */
+-                if (comp_tracked(src, s1, 1)) {
+-                    dst->x16 = src->y16;
++                if (tracked) {
++                    dst->x16 = half;
+                     dst->flags |= PGXP_F_VX;
+-                    if (src->flags & PGXP_F_DY) dst->flags |= PGXP_F_DX;
++                    if (flags & PGXP_F_DY) dst->flags |= PGXP_F_DX;
+                 }
+                 dst->y16 = ((int32_t)result >> 16) << 16;  /* 0 or sign fill  */
+                 dst->flags |= PGXP_F_VY;
+@@ -1827,35 +1832,27 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+             return;
+         }
+         case 0x24: case 0x25: case 0x26: case 0x27: {  /* AND/OR/XOR/NOR     */
+-            const PGXPTemp *a = gpr_shadow(rs, &ca);
+-            const PGXPTemp *b = gpr_shadow(rt, &cb);
+             /* OR with $zero is the MOVE idiom: the whole shadow, depth too. */
+             if (funct == 0x25 && (rs == 0 || rt == 0)) {
+-                const PGXPTemp *m = (rt == 0) ? a : b;
+-                if (m->gen == s_gen) {
+-                    pv_copy(dst, m);
+-                    pv_validate(dst, result);
+-                } else pv_reset(dst, result);
++                move_shadow(dst_reg, rt == 0 ? rs : rt, result);
+                 return;
+             }
++            const PGXPValue *a = gpr_operand(rs, dst_reg, &ca);
++            const PGXPValue *b = gpr_operand(rt, dst_reg, &cb);
+             alu_bitwise(dst, a, s1, b, s2, result);
+             return;
+         }
+         case 0x20: case 0x21:                  /* ADD / ADDU                  */
+         case 0x22: case 0x23: {                /* SUB / SUBU                  */
+-            const PGXPTemp *a = gpr_shadow(rs, &ca);
+-            const PGXPTemp *b = gpr_shadow(rt, &cb);
+             int is_sub = (funct == 0x22 || funct == 0x23);
+             /* MOVE idioms first - exact, so they run in both tiers. */
+             if (rt == 0 || (!is_sub && rs == 0)) {
+-                const PGXPTemp *m = (rt == 0) ? a : b;
+-                if (m->gen == s_gen) {
+-                    pv_copy(dst, m);
+-                    pv_validate(dst, result);
+-                } else pv_reset(dst, result);
++                move_shadow(dst_reg, rt == 0 ? rs : rt, result);
+                 return;
+             }
+             if (!s_cpu_mode) { pv_reset(dst, result); return; }
++            const PGXPValue *a = gpr_operand(rs, dst_reg, &ca);
++            const PGXPValue *b = gpr_operand(rt, dst_reg, &cb);
+             /* add/sub: require at least one tracked component and halves
+              * that combined independently (no cross-half carry). */
+             if (!halves_independent(s1, s2, result, is_sub) ||
+@@ -1887,7 +1884,6 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+     uint32_t dst_reg = f_rt(instr);
+     if (dst_reg == 0) return;
+     PGXPValue *dst = &s_gpr[dst_reg];
+-    const PGXPTemp *a = gpr_shadow(f_rs(instr), &ca);
+ 
+     switch (op) {
+     case 0x0F: {                               /* LUI: both halves exact      */
+@@ -1898,12 +1894,13 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+         return;
+     }
+     case 0x08: case 0x09: {                    /* ADDI / ADDIU                */
+-        add_immediate_halves(dst, a, result, s1, f_simm(instr));
++        if (f_simm(instr) == 0) move_shadow(dst_reg, f_rs(instr), result);
++        else add_immediate_halves(dst, f_rs(instr) ? &s_gpr[f_rs(instr)] : &kNoShadow, result, s1, f_simm(instr));
+         return;
+     }
+     case 0x0C: case 0x0D: case 0x0E: {         /* ANDI / ORI / XORI           */
+         uint32_t imm = instr & 0xFFFFu;
+-        alu_bitwise(dst, a, s1, nullptr, imm, result);
++        alu_bitwise(dst, gpr_operand(f_rs(instr), dst_reg, &ca), s1, nullptr, imm, result);
+         /* ORI into a zero low half writes an exact constant there (the
+          * lui/ori and repack idioms). */
+         if (op == 0x0D && !(dst->flags & PGXP_F_VX) && (s1 & 0xFFFFu) == 0) {
+@@ -1918,6 +1915,51 @@ static void alu_halves(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2
+     }
+ }
+ 
++static PGXP_INLINE void alu_op(uint32_t instr, uint32_t result, uint32_t s1, uint32_t s2) {
++    if (!g_pgxp_active) return;
++    ++s_hook_stats.alu;
++    flush_plain_writes();
++    int dst = -1;
++    double v = 0.0;
++    const int has = s_cpu_mode && alu_scalar(instr, result, s1, s2, &dst, &v);
++    alu_halves(instr, result, s1, s2);
++    if (dst > 0 && dst < 34) {
++        if (has) sc_set(&s_gpr_s[dst], v, result);
++        else     sc_kill(&s_gpr_s[dst]);
++    }
++}
++
++extern "C" void psx_pgxp_alu(struct CPUState *cpu, uint32_t instr,
++                             uint32_t result, uint32_t s1, uint32_t s2) {
++    (void)cpu;
++    alu_op(instr, result, s1, s2);
++}
++
++/* The same function per instruction class (pgxp_known_alu.h). Writing the
++ * class bits into `instr` changes nothing for a word of that class and lets
++ * the compiler drop every other class from the body. */
++#define PGXP_KNOWN_ALU(name, keep, bits)                                       \
++    extern "C" void name(uint32_t instr, uint32_t result, uint32_t s1,         \
++                         uint32_t s2) {                                        \
++        alu_op((instr & (keep)) | (bits), result, s1, s2);                     \
++    }
++PGXP_KNOWN_ALU(psx_pgxp_alu_addiu, 0x03FFFFFFu, 0x24000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_li,    0x001FFFFFu, 0x24000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_andi,  0x03FFFFFFu, 0x30000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_ori,   0x03FFFFFFu, 0x34000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_lui,   0x001FFFFFu, 0x3C000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_slti,  0x03FFFFFFu, 0x28000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_addu,  0x03FFF800u, 0x00000021u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_move,  0x03E0F800u, 0x00000021u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_subu,  0x03FFF800u, 0x00000023u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_and,   0x03FFF800u, 0x00000024u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_or,    0x03FFF800u, 0x00000025u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_slt,   0x03FFF800u, 0x0000002Au)
++PGXP_KNOWN_ALU(psx_pgxp_alu_sll,   0x001FFFC0u, 0x00000000u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_srl,   0x001FFFC0u, 0x00000002u)
++PGXP_KNOWN_ALU(psx_pgxp_alu_sra,   0x001FFFC0u, 0x00000003u)
++#undef PGXP_KNOWN_ALU
++
+ extern "C" void psx_pgxp_muldiv(struct CPUState *cpu, uint32_t instr,
+                                 uint32_t hi, uint32_t lo,
+                                 uint32_t s1, uint32_t s2) {
 diff --git a/runtime/src/postfx_chain.c b/runtime/src/postfx_chain.c
 index f669523..2f0fed1 100644
 --- a/runtime/src/postfx_chain.c
@@ -16585,10 +17040,10 @@ index d351620..a61cfd1 100644
          return 0;
 diff --git a/runtime/src/psx_netplay_own.inc b/runtime/src/psx_netplay_own.inc
 new file mode 100644
-index 0000000..f2cf737
+index 0000000..978e941
 --- /dev/null
 +++ b/runtime/src/psx_netplay_own.inc
-@@ -0,0 +1,1106 @@
+@@ -0,0 +1,1114 @@
 +/* psx_netplay_own.inc - the match that repairs itself. Part of psx_netplay.c.
 + *
 + * Every computer plays on with a guess when another player's input is late, and
@@ -16659,6 +17114,7 @@ index 0000000..f2cf737
 +    unsigned waits;                 /* seats whose row holds this computer up */
 +    const char *end;                /* the match is to end: the origin, for the sentence */
 +    uint32_t fork_tick, fork_mine, fork_other;
++    NetplayCoreParts parts[OWN_RING], fork_parts;   /* of dig[], and of the tick that forked: which part it was */
 +    uint64_t tick_ns;               /* when the present tick began */
 +    double   sync_ms;               /* what is left to give or take for the common clock */
 +    uint32_t last_pump_ms;
@@ -16962,6 +17418,7 @@ index 0000000..f2cf737
 +    if (tick < s_own.fork_tick) {
 +        s_own.fork_tick = tick;
 +        s_own.fork_mine = s_own.dig[i];
++        s_own.fork_parts = s_own.parts[i];
 +        s_own.fork_other = s->digest[i];
 +    }
 +    if (g_np.local_slot != 0 || own_players() <= 2) own_end("netplay_fork");
@@ -16990,6 +17447,7 @@ index 0000000..f2cf737
 +    CPUState c;
 +    uint64_t since;
 +    uint32_t d;
++    NetplayCoreParts parts;
 +    if (!g_np.cpu) return;
 +    if (tick % 4u && !s_own.test_every) return;
 +    /* Rollback can start before the first incorrect prediction. Digests
@@ -16997,7 +17455,9 @@ index 0000000..f2cf737
 +    if (!s_own.test_every && s_own.dig_have[k] && s_own.dig_tick[k] == tick && s_own.dig_sent[k]) return;
 +    since = own_ns();
 +    psx_netplay_rb_cpu_for_present_digest(&c, g_np.cpu);
-+    d = netplay_core_digest(&c);
++    memset(&parts, 0, sizeof(parts));
++    netplay_core_digest_parts(&c, &parts);
++    d = parts.core;
 +    own_count(2, since);
 +    if (s_own.test_every && own_replaying() && tick <= s_own.test_through) {
 +        ++s_own.test_ticks;
@@ -17007,6 +17467,7 @@ index 0000000..f2cf737
 +    if (s_own.dig_have[k] && s_own.dig_tick[k] == tick && s_own.dig_sent[k]) return;
 +    s_own.dig_tick[k] = tick;
 +    s_own.dig[k] = d;
++    s_own.parts[k] = parts;
 +    s_own.dig_have[k] = 1u;
 +    s_own.dig_sent[k] = 0u;
 +}
@@ -17667,14 +18128,16 @@ index 0000000..f2cf737
 +    int i, n = snprintf(t, sizeof(s_own_text),
 +        "{\"guess\":%d,\"delay\":%d,\"tick\":%u,\"right\":%lld,\"repairs\":%u,\"ticks\":%u,\"longest\":%u,"
 +        "\"ms\":%.2f,\"ms_max\":%.2f,\"load_save_digest\":[%.2f,%.2f,%.2f],\"tests\":%u,\"test_ticks\":%u,\"test_bad\":%u,\"test_first_bad\":%u,"
-+        "\"hide\":%d,\"busy_ms\":%.2f,\"cost_ms\":%.2f,\"stalls\":%u,\"stall_ms\":%.0f,\"gone\":%u,\"sync_ms\":%.1f,\"end\":\"%s\",\"no_way\":\"%s\",\"refused\":\"%s\",\"fork\":[%d,%u,%u],\"seats\":[",
++        "\"hide\":%d,\"busy_ms\":%.2f,\"cost_ms\":%.2f,\"stalls\":%u,\"stall_ms\":%.0f,\"gone\":%u,\"sync_ms\":%.1f,\"end\":\"%s\",\"no_way\":\"%s\",\"refused\":\"%s\",\"fork\":[%d,%u,%u],"
++        "\"fork_parts\":{\"cpu\":%u,\"clock\":%u,\"timers\":%u,\"ram\":%u,\"dirty\":%u,\"mod\":%u},\"seats\":[",
 +        s_own.guess, g_np.input_delay, rnet_session_sim_tick(g_np.session), (long long)own_right(), s_own.count,
 +        s_own.total_n, s_own.max_n, s_own.count ? s_own.total_ms / s_own.count : 0.0, s_own.max_ms,
 +        own_part(0), own_part(1), own_part(2),
 +        s_own.test_runs, s_own.test_ticks, s_own.test_bad, s_own.test_first_bad,
 +        own_hide_here(), s_own.busy_ms, s_own.cost_ms, s_own.stalls, s_own.stall_ms, psx_netplay_gone_slots(),
 +        s_own.sync_ms, s_own.end ? s_own.end : "", s_own.no_way ? s_own.no_way : "", s_host_refused, (int)s_own.fork_tick,
-+        s_own.fork_mine, s_own.fork_other);
++        s_own.fork_mine, s_own.fork_other, s_own.fork_parts.cpu, s_own.fork_parts.clock_irq, s_own.fork_parts.timers,
++        s_own.fork_parts.ram, s_own.fork_parts.dirty, s_own.fork_parts.mod);
 +    for (i = 0; i < g_np.slot_count && n < cap - 48; ++i)
 +        n += snprintf(t + n, (size_t)(cap - n), "%s[%d,%lld,%.0f]", i ? "," : "", psx_netplay_ping_slot_ms(i),
 +                      (long long)s_own.seat[i].agreed, s_own.seat[i].ahead_ms);

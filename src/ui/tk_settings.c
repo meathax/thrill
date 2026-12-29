@@ -696,6 +696,13 @@ static const TkSettingMeta k_settings_meta[] = {
         0.0, 1.0, 1.0, 1.0, NULL, NULL, 0,
         1u, false, false, false
     },
+    {
+        "controls.layouts_told", "controls", "layouts_told",
+        "Known Fight Layouts", "The button layouts of the game each player has been told about.",
+        TK_PAGE_CONTROLS, TK_SETTING_TYPE_INT, TK_FIELD(controls.layouts_told),
+        0.0, 5555.0, 1.0, 0.0, NULL, NULL, 0,
+        1u, false, false, false
+    },
 
     /* ---- Page 6: Interface & Accessibility ---- */
     {
@@ -833,6 +840,29 @@ static const TkSettingMeta k_settings_meta[] = {
         "Game Server", "Optional room server, ws://host:port. Leave blank for local rooms and direct invites.",
         TK_PAGE_SYSTEM, TK_SETTING_TYPE_STRING, TK_FIELD(online.server),
         0.0, (double)(TK_SETTINGS_SERVER_MAX - 1u), 0.0, 0.0, "", NULL, 0,
+        1u, false, false, false
+    },
+
+    /* ---- Cheats ---- */
+    {
+        "cheats.unlock_costumes", "cheats", "unlock_costumes",
+        "Unlock All Costumes", "Every costume of every fighter can be chosen.",
+        TK_PAGE_CHEATS, TK_SETTING_TYPE_BOOL, TK_FIELD(cheats.unlock_costumes),
+        0.0, 1.0, 1.0, 0.0, NULL, NULL, 0,
+        1u, false, false, false
+    },
+    {
+        "cheats.unlock_characters", "cheats", "unlock_characters",
+        "Unlock All Characters", "The hidden fighters can be chosen in every mode.",
+        TK_PAGE_CHEATS, TK_SETTING_TYPE_BOOL, TK_FIELD(cheats.unlock_characters),
+        0.0, 1.0, 1.0, 0.0, NULL, NULL, 0,
+        1u, false, false, false
+    },
+    {
+        "cheats.ai_thrill_kills", "cheats", "ai_thrill_kills",
+        "AI Thrill Kills", "Computer fighters finish with a random Thrill Kill.",
+        TK_PAGE_CHEATS, TK_SETTING_TYPE_BOOL, TK_FIELD(cheats.ai_thrill_kills),
+        0.0, 1.0, 1.0, 0.0, NULL, NULL, 0,
         1u, false, false, false
     }
 };
@@ -1069,6 +1099,7 @@ void tk_settings_init_defaults(TkSettings *s) {
     }
     s->controls.prompt_set   = TK_PROMPT_XBOX;
     s->controls.mouse_ui_nav = true;
+    s->controls.layouts_told = 0;
 
     /* 6. Interface & Accessibility */
     s->ui.hud_scale           = 1.0f;
@@ -1094,6 +1125,10 @@ void tk_settings_init_defaults(TkSettings *s) {
     /* MULTIPLAYER */
     s->online.player_name[0] = '\0';
     s->online.server[0]      = '\0';
+
+    s->cheats.unlock_costumes   = false;
+    s->cheats.unlock_characters = false;
+    s->cheats.ai_thrill_kills   = false;
 }
 
 static uint32_t tk_validate_display(TkDisplaySettings *d) {
@@ -1558,6 +1593,7 @@ const char *tk_settings_page_name(TkSettingPage page) {
     case TK_PAGE_AUDIO:    return "Audio";
     case TK_PAGE_CONTROLS: return "Controls";
     case TK_PAGE_SYSTEM:   return "System";
+    case TK_PAGE_CHEATS:   return "Cheats";
     case TK_PAGE_COUNT:
     default:               return "Unknown";
     }
@@ -2081,6 +2117,7 @@ size_t tk_settings_serialize(const TkSettings *settings, char *buf, size_t buf_s
                  tk_enum_to_token((int32_t)clean.controls.prompt_set,
                                   k_enum_prompt_set, TK_ARRAY_LEN(k_enum_prompt_set)));
     tk_sb_kv_bool(&sb, "menu_mouse", clean.controls.mouse_ui_nav);
+    tk_sb_kv_i32(&sb, "layouts_told", clean.controls.layouts_told);
 
     for (uint32_t i = 0; i < TK_SETTINGS_MAX_SEATS; ++i) {
         const TkSeatConfig *seat = &clean.controls.seats[i];
@@ -2134,6 +2171,11 @@ size_t tk_settings_serialize(const TkSettings *settings, char *buf, size_t buf_s
     tk_sb_append_str(&sb, "\n[online]\n");
     tk_sb_kv_str(&sb, "player_name", clean.online.player_name);
     tk_sb_kv_str(&sb, "server", clean.online.server);
+
+    tk_sb_append_str(&sb, "\n[cheats]\n");
+    tk_sb_kv_bool(&sb, "unlock_costumes", clean.cheats.unlock_costumes);
+    tk_sb_kv_bool(&sb, "unlock_characters", clean.cheats.unlock_characters);
+    tk_sb_kv_bool(&sb, "ai_thrill_kills", clean.cheats.ai_thrill_kills);
 
     /* Explicit end-of-file completeness marker to detect clean-newline truncations
      * while preserving compatibility with human edits in the body above. */

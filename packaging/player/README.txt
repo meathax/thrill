@@ -49,8 +49,9 @@ time to open or close the Thrill Kill PC Settings menu.
   - Guest simulation pauses safely at frame boundaries while the menu is open.
   - Navigate with D-Pad / Left Stick + A (Confirm) / B (Back), or keyboard
     Arrow keys + Enter / Esc.
-  - Alternate gamepad chords (e.g., for arcade sticks without L3/R3) can be
-    rebound in PC Settings -> Controls.
+  - The Cheats page has three switches, all off at first: all costumes, all
+    characters (Cain, Judas and Marukka, in Arcade too), and AI Thrill Kills.
+    Saved progress is not changed, and cheats rest in online matches.
 
 
 4. TWO PRESENTATIONS: ORIGINAL VS. REMASTER
@@ -104,9 +105,15 @@ Configure motion and display output in PC Settings -> Motion & Display:
     4-player multitap is enabled automatically; hot-plugging is supported).
   - Player 1 can always play on the keyboard, unless another player has been
     given it in PC Settings -> Controls. Prompts switch to keys on a key press.
-  - Button prompts automatically match your controller family (Xbox,
-    PlayStation, Nintendo, or Keyboard) or can be pinned manually in
-    PC Settings -> Controls -> Prompt Set.
+  - Button prompts show Xbox names until you choose another family in
+    PC Settings -> Controls -> Button Prompts (Match the Controller,
+    PlayStation, Nintendo or Keyboard).
+  - Buttons and keys are two steps. PC Settings -> Controls -> Buttons says
+    which key or controller button is Cross, Square and so on. Above it,
+    Punches and Kicks says which of those does which move in a fight. It is the
+    same table as Controller Config in the game's own options: Preset 1 is the
+    standard, the others swap punches and kicks. If a kick comes where a punch
+    should, set it to Preset 1 or use Reset This Page.
 
 Default Keyboard Controls (Player 1):
   Move / Menu   : Arrow Keys

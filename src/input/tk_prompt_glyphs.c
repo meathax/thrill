@@ -328,7 +328,8 @@ void tk_prompt_seat_bindings_init_default(TkPromptSeatBindings *out, TkInputDevi
     out->pad_to_psx[TK_PHYS_PAD_DPAD_LEFT]  = TK_PSX_BIT_LEFT;
     out->pad_to_psx[TK_PHYS_PAD_DPAD_RIGHT] = TK_PSX_BIT_RIGHT;
 
-    /* Default keyboard -> PS1 digital pad mapping (matches psx_keybinds.c) */
+    /* Keyboard mapping of the engine (psx_keybinds.c), for callers without bindings of their own. The game's prompts
+     * get theirs from the router, that is from the settings (prompt_bindings_of in tk_title_glue.cpp). */
     out->key_to_psx[TK_PHYS_KEY_UP]    = TK_PSX_BIT_UP;
     out->key_to_psx[TK_PHYS_KEY_DOWN]  = TK_PSX_BIT_DOWN;
     out->key_to_psx[TK_PHYS_KEY_LEFT]  = TK_PSX_BIT_LEFT;

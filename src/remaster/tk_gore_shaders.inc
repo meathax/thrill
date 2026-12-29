@@ -189,43 +189,46 @@ void main(){
   bool rough=v_m>.5&&v_m<1.5, soak=v_m>3.5&&v_m<4.5, bars=v_m>2.5&&v_m<3.5; vec2 wp=abs(v_n.y)>.6?v_w.xz:abs(v_n.x)>.6?v_w.zy:v_w.xy;
   vec2 m2=v_uv/u_perm, mx=dFdx(m2), my=dFdy(m2); float px=max(length(mx),length(my))*.75, md=mx.x*my.y-mx.y*my.x; md=abs(md)>1e-12?md:1e-12;
   vec3 dx=dFdx(v_w),dy=dFdy(v_w); vec2 ux=dFdx(v_uv),uy=dFdy(v_uv); bool falls=abs(v_n.y)<.35&&!bars&&px<.006;
-  float nz=(fbm(wp*13.0+13.0)*.64+vnoise(wp*57.0+29.0)*.29+vnoise(wp*240.0)*.07-.24)/.50, soft=.05+px*22.0;
+  float soft=.05+px*22.0;
   /* Most of the set is clean, and all below would only find that out: u_where knows (where() in tk_gore_render.cpp). Nearer than px .01 no blood gives no mark, but for the grain of `torn`. */
-  bool plain=px<=.01&&-.04-nz<=-soft; if(plain){ vec2 c=texelFetch(u_where,ivec2(v_uv/u_size*256.0),0).rg; if((falls?c.g:c.r)==0.0&&(v_f.x<0.0||texelFetch(u_where,ivec2(v_f*.25),0).b==0.0)) discard; }
+  vec2 near_=texelFetch(u_where,ivec2(v_uv/u_size*256.0),0).rg; bool wetted=v_f.x>=0.0&&texelFetch(u_where,ivec2(v_f*.25),0).b!=0.0;      /* near_: marks, runs | wetted: the film, as far as it is looked up from here */
+  bool plain=px<=.01&&(falls?near_.g:near_.r)==0.0&&!wetted; float nz=fbm(wp*13.0+13.0)*.64-.24; if(plain&&nz>=.50*soft-.02) discard;      /* the rest of it only adds */
+  nz=(nz+vnoise(wp*57.0+29.0)*.29+vnoise(wp*240.0)*.07)/.50; if(plain&&-.04-nz<=-soft) discard;
   /* finer than the atlas: rough ground frays every rim, on smooth ground the liquid pulls it round */
   vec2 fray=((vec2(vnoise(wp*70.0),vnoise(wp*70.0+19.0))-.5)*.0050+(vec2(vnoise(wp*230.0+7.0),vnoise(wp*230.0+31.0))-.5)*.0030)*(rough?.60:soak?1.2:.38);
   float n=float(textureSize(u_atlas,0).x), tx=u_size/(u_perm*n); vec2 auv=(v_uv+fray*u_perm)/u_size, e=vec2(1.5/n,0); vec4 a=texture(u_atlas,auv);
   float h=a.r, l_=texture(u_atlas,auv-e.xy).r, r_=texture(u_atlas,auv+e.xy).r, d_=texture(u_atlas,auv-e.yx).r, u_=texture(u_atlas,auv+e.yx).r; vec2 G=vec2(r_-l_,u_-d_)/(3.0*tx);      /* millimetres, and per metre */
   if(px<tx*1.6&&max(max(h,max(l_,r_)),max(d_,u_))>.004){ float k=1.0/n; h=marks(auv,n); G=vec2(marks(auv+vec2(k,0),n)-marks(auv-vec2(k,0),n),marks(auv+vec2(0,k),n)-marks(auv-vec2(0,k),n))/(2.0*tx); }
-  vec2 bend=(vec2(vnoise(wp*8.0+5.0),vnoise(wp*8.0+53.0))-.5)*1.6+(vec2(vnoise(wp*23.0+9.0),vnoise(wp*23.0+77.0))-.5)*.34+(vec2(vnoise(wp*71.0),vnoise(wp*71.0+33.0))-.5)*.20;
-  vec4 f=v_f.x<0.0?vec4(0,0,0,1):(abs(v_n.y)>.6?lake(v_f+bend):film(v_f+bend));
+  /* From here on what a spot does not have is not worked out either: no film no pool, no mark no pits. */
+  vec2 bend=vec2(0); vec4 f=vec4(0,0,0,1); if(wetted){ bend=(vec2(vnoise(wp*8.0+5.0),vnoise(wp*8.0+53.0))-.5)*1.6+(vec2(vnoise(wp*23.0+9.0),vnoise(wp*23.0+77.0))-.5)*.34+(vec2(vnoise(wp*71.0),vnoise(wp*71.0+33.0))-.5)*.20;
+  f=abs(v_n.y)>.6?lake(v_f+bend):film(v_f+bend); }
   float fresh=f.r+f.g>.0015?clamp(f.r/(f.r+f.g*.55)*1.15-.05,0.0,1.0):1.0;
   /* A mark: its outline as sharp as the picture allows, round shoulders, the middle flatter. What dries leaves most of itself at the rim. */
-  float lim=.030, gl=length(G), in_=(h-lim)/max(gl,6.0), cov=clamp(in_/max(px,1e-5)+.5,0.0,1.0), sh=exp(-max(in_,0.0)/(.0010+.0038*min(h,.6))), body=max(h*1.55*(.78+.44*fbm(wp*62.0)),.10);
+  float lim=.030, gl=length(G), in_=(h-lim)/max(gl,6.0), cov=clamp(in_/max(px,1e-5)+.5,0.0,1.0), sh=exp(-max(in_,0.0)/(.0010+.0038*min(h,.6))), mark=0.0;
   fresh=mix(clamp(fresh*1.7-.75+min(h,.5)*.9,0.0,1.0),fresh,smoothstep(.03,.12,f.r*.625));      /* a thin mark is dry long before a pool has a skin */
-  float mark=max(cov*body*(1.0-.62*sh)*mix(.70+1.25*exp(-(in_/.0014-1.0)*(in_/.0014-1.0)),1.0,fresh), smoothstep(.004,.030,h)*h*.55);
+  if(cov>0.0||h>.004){ float body=max(h*1.55*(.78+.44*fbm(wp*62.0)),.10); mark=max(cov*body*(1.0-.62*sh)*mix(.70+1.25*exp(-(in_/.0014-1.0)*(in_/.0014-1.0)),1.0,fresh), smoothstep(.004,.030,h)*h*.55);
   /* a film too thin to flow stays in the pits and is wiped off the peaks */
-  float pit=fbm(wp*8.0+41.0)*.42+fbm(wp*34.0+11.0)*.36+vnoise(wp*170.0+5.0)*.22; mark*=mix(smoothstep(.40,.56,pit)*1.5+.05,1.0,smoothstep(.12,.55,h));
+  float pit=fbm(wp*8.0+41.0)*.42+fbm(wp*34.0+11.0)*.36+vnoise(wp*170.0+5.0)*.22; mark*=mix(smoothstep(.40,.56,pit)*1.5+.05,1.0,smoothstep(.12,.55,h)); }
   vec4 fine=vec4(0); if(a.a>.012){ vec2 way=a.gb/a.a*2.0-1.0; float q=length(way); fine=spatter(m2,a.a*1.25*(.35+1.3*vnoise(wp*19.0+3.0)*(.4+1.2*vnoise(wp*57.0+21.0))),q>.05?way/q:vec2(1,0),1.0+2.4*smoothstep(.35,.95,q),px); }
   /* No haze: a film too thin to hold together tears into patches as thick as blood stands, their share is what the haze would have been. */
   float veil=max(mark*(1.0-smoothstep(.09,.16,mark)),fine.w), torn=smoothstep(-soft,soft,veil/.080-.04-nz);
   mark=max(mark*smoothstep(.09,.16,mark),torn*max(veil,.085)*(1.0-.35*smoothstep(.0,.5,nz)));
   /* A puddle: a sharp shore, a round lip as high as the liquid holds together, flat behind it. shore: metres from it, up: towards the deep */
   float mm=f.r*.625+f.g*.30*smoothstep(.02,.10,f.r+f.g), plim=abs(v_n.y)<.6?(rough?.13:.10):rough?.085:.058, sx=dFdx(mm), sy=dFdy(mm); vec2 up=vec2(sx*my.y-sy*mx.y,sy*mx.x-sx*my.x)/md; float steep=length(up), pool=clamp((mm-plim)/max(steep*px*1.33,1e-4)+.5,0.0,1.0), shore=max(mm-plim,0.0)/max(steep,v_n.y>.8?.3:1.5), on=max(mark*(rough?.85:1.0),fine.z*(rough?.8:1.0)), soaked=v_n.y>.8?smoothstep(plim*.2,plim,mm)*(1.0-smoothstep(.002,.014,on)):0.0; up/=max(steep,1e-5);      /* soaked: too little to stand, k_gore_cs lets it run into joints and cracks */
-  float lie=.55*fbm(wp*2.6+5.0)+.45*fbm(wp*7.5+17.0), deep=min((.12+1.5*mm)*(.15+1.9*lie)+(.70+.35*smoothstep(.12,.45,mm))*smoothstep(.31,.61,lie)*(1.0-exp(-shore/.058)),2.6)*(1.0-.72*exp(-shore/.0075)), rill=0.0;
-  if(v_n.y<=.8){ deep=min(.17+1.5*(mm-plim*.6),2.6)*(1.0-.86*exp(-shore/.0130)); if(abs(v_n.y)<.35&&pool>.01){ vec2 s=vec2(0); for(int i=0;i<2;i++){ vec2 q=wp+vec2(float(i)*.004,0); s[i]=.60*vnoise(vec2(q.x*31.0+1.6*vnoise(q*vec2(9.0,5.0)),q.y*2.3))+.40*vnoise(vec2(q.x*88.0,q.y*5.1+7.0)); } deep*=mix(.30,1.75,smoothstep(.28,.70,s.x)); rill=clamp((s.x-s.y)*2.2,-.7,.7)*pool; } }      /* down a wall it runs in rills, thin between them */
+  float deep=0.0, rill=0.0; if(pool>0.0){ if(v_n.y>.8){ float lie=.55*fbm(wp*2.6+5.0)+.45*fbm(wp*7.5+17.0); deep=min((.12+1.5*mm)*(.15+1.9*lie)+(.70+.35*smoothstep(.12,.45,mm))*smoothstep(.31,.61,lie)*(1.0-exp(-shore/.058)),2.6)*(1.0-.72*exp(-shore/.0075)); }
+  else { deep=min(.17+1.5*(mm-plim*.6),2.6)*(1.0-.86*exp(-shore/.0130)); if(abs(v_n.y)<.35&&pool>.01){ vec2 s=vec2(0); for(int i=0;i<2;i++){ vec2 q=wp+vec2(float(i)*.004,0); s[i]=.60*vnoise(vec2(q.x*31.0+1.6*vnoise(q*vec2(9.0,5.0)),q.y*2.3))+.40*vnoise(vec2(q.x*88.0,q.y*5.1+7.0)); } deep*=mix(.30,1.75,smoothstep(.28,.70,s.x)); rill=clamp((s.x-s.y)*2.2,-.7,.7)*pool; } } }      /* down a wall it runs in rills, thin between them */
   float th=max(max(on,soaked*.036), pool*deep);
   if(bars) th*=mix(.35+.65*smoothstep(.38,.60,vnoise(wp*70.0)),1.0,pool);           /* on bare metal it beads: no stripes, not every grate has bars */
   float det=ux.x*uy.y-ux.y*uy.x;
   vec3 T=normalize((dx*uy.y-dy*ux.y)*sign(det)+1e-6), B=normalize((dy*ux.x-dx*uy.x)*sign(det)+1e-6);
-  vec3 drip=vec3(0); vec2 X=vec2(0),Y=vec2(0); if(falls){ bool ax=abs(v_n.x)>.6; X=ax?vec2(T.z,B.z):vec2(T.x,B.x); Y=vec2(T.y,B.y); drip=runs(vec2(ax?v_w.z:v_w.x,v_w.y),m2,X,Y,px); th=max(th,drip.z); }
+  vec3 drip=vec3(0); vec2 X=vec2(0),Y=vec2(0); if(falls){ bool ax=abs(v_n.x)>.6; X=ax?vec2(T.z,B.z):vec2(T.x,B.x); Y=vec2(T.y,B.y); if(near_.g!=0.0) drip=runs(vec2(ax?v_w.z:v_w.x,v_w.y),m2,X,Y,px); th=max(th,drip.z); }
   if(th<.004) discard;
   float wet=pool*mix(.30,1.0,smoothstep(.20,.60,fresh))*(soak?.45:1.0);
   wet=max(wet,max(cov*smoothstep(.03,.18,h)*.94,smoothstep(.08,.24,fine.z)*.80)*(soak?.30:rough?.90:1.0)*smoothstep(.12,.55,fresh));      /* thick blood stays wet */
   wet=max(max(wet,smoothstep(.10,.30,drip.z)*.95),soaked*.85*smoothstep(.15,.6,fresh)*(soak?.45:1.0));
   /* heights: shoulders of the marks, the lip of a pool, slow swell and what floats in it */
-  vec2 g=-G*.0011*(1.0-pool)-(gl>1.0?G/gl:vec2(0))*sh*cov*mix(.55,.95,fresh)*(1.0-pool)+fine.xy*step(mark*.75,fine.z)*(1.0-pool)+(vec2(fbm(wp*17.0+3.0),fbm(wp*17.0+31.0))-.5)*mix(rough?.28:.09,.045,pool)*wet-up*pool*exp(-shore/(v_n.y>.8?.0120:.0070))*.75+X*rill
-    +((vec2(vnoise(wp*9.0+3.0),vnoise(wp*9.0+47.0))-.5)*.19+(vec2(vnoise(wp*31.0+3.0),vnoise(wp*31.0+47.0))-.5)*.08)*pool*wet; if(drip.z>max(mark,fine.z)) g=X*drip.x-Y*drip.y;      /* a thin sheet keeps a memory of the ground: lamps break up in it */
+  vec2 g=-G*.0011*(1.0-pool)-(gl>1.0?G/gl:vec2(0))*sh*cov*mix(.55,.95,fresh)*(1.0-pool)+fine.xy*step(mark*.75,fine.z)*(1.0-pool)-up*pool*exp(-shore/(v_n.y>.8?.0120:.0070))*.75+X*rill;
+  if(wet>0.0){ g+=(vec2(fbm(wp*17.0+3.0),fbm(wp*17.0+31.0))-.5)*mix(rough?.28:.09,.045,pool)*wet; if(pool>0.0) g+=((vec2(vnoise(wp*9.0+3.0),vnoise(wp*9.0+47.0))-.5)*.19+(vec2(vnoise(wp*31.0+3.0),vnoise(wp*31.0+47.0))-.5)*.08)*pool*wet; } if(drip.z>max(mark,fine.z)) g=X*drip.x-Y*drip.y;      /* a thin sheet keeps a memory of the ground: lamps break up in it */
   float bias=mix(rough?.20:soak?.8:.06,0.0,max(pool,smoothstep(.0,.05,soaked))), clot=0.0;
   if(pool>.01&&px<.004){
     /* jelly: dark islands with a skin of their own, more of them the longer it lies */
@@ -387,7 +390,10 @@ void main(){
 })";
 
 /* --- pieces ---------------------------------------------------------------- */
+/* Only how near it is: see pieces_draw(). The shader before it is the same as when it is painted, so the depths are too. */
+static const char k_near_fs[] = "#version 330 core\nvoid main(){}";
 static const char k_prop_vs[] = R"(#version 330 core
+invariant gl_Position; uniform float u_pass;      /* traced: solid() has no use for v_lev */
 layout(location=0) in vec3 a_p; layout(location=1) in vec4 a_n; layout(location=2) in vec4 a_t; layout(location=3) in vec2 a_uv;
 layout(location=4) in vec4 i_p; layout(location=5) in vec4 i_q; layout(location=6) in vec4 i_l; layout(location=7) in vec4 i_k; layout(location=8) in vec4 i_c; layout(location=9) in vec4 i_x;
 uniform mat4 u_vp,u_last; out vec3 v_w,v_n,v_o; out vec4 v_t; out vec2 v_uv; out float v_z; out vec4 v_now,v_was; flat out vec4 v_c; flat out vec4 v_x; flat out vec3 v_lev; 
@@ -395,7 +401,7 @@ uniform mat4 u_vp,u_last; out vec3 v_w,v_n,v_o; out vec4 v_t; out vec2 v_uv; out
 vec3 rot(vec4 q,vec3 v){ vec3 t=2.0*cross(q.xyz,v); return v+q.w*t+cross(q.xyz,t); }
 void main(){ vec3 k=vec3(1.0+.5*i_l.w,1.0-i_l.w,1.0+.5*i_l.w), j=vec3(1.0+.5*i_x.y,1.0-i_x.y,1.0+.5*i_x.y), w=i_p.xyz+rot(i_q,a_p*i_p.w)*k, l=i_l.xyz+rot(i_k,a_p*i_p.w)*j;
   v_w=w; v_o=a_p*i_p.w; v_n=rot(i_q,a_n.xyz)/k; v_t=vec4(rot(i_q,a_t.xyz)*k,a_t.w); v_uv=a_uv; v_c=i_c; v_x=i_x; gl_Position=v_now=u_vp*vec4(w,1); v_was=u_last*vec4(l,1); v_z=gl_Position.w;
-  vec4 c=u_vp*vec4(i_p.xyz,1); v_lev=c.w>.05?max(level(c.xy/c.w*.5+.5,.30*u_scale.y/c.w),bodies()*.62):vec3(0); if(i_x.w>-50.0) v_lev*=dusk(c); })";
+  vec4 c=u_vp*vec4(i_p.xyz,1); v_lev=u_pass<.5&&c.w>.05?max(level(c.xy/c.w*.5+.5,.30*u_scale.y/c.w),bodies()*.62):vec3(0); if(u_pass<.5&&i_x.w>-50.0) v_lev*=dusk(c); })";
 static const char k_prop_fs[] = R"(#version 330 core
 in vec3 v_w,v_n,v_o; in vec4 v_t; in vec2 v_uv; in float v_z; in vec4 v_now,v_was; flat in vec4 v_c; flat in vec4 v_x; flat in vec3 v_lev; uniform sampler2DArray u_col,u_det; uniform float u_layer;
 %NOISE%
@@ -413,6 +419,7 @@ void main(){ float sz=texelFetch(u_depth,ivec2(gl_FragCoord.xy-u_jit*u_px),0).r/
 
 /* --- loops of gut and strips of flesh --------------------------------------- */
 static const char k_rope_vs[] = R"(#version 330 core
+invariant gl_Position; uniform float u_pass;
 uniform sampler2D u_nodes; uniform int u_first; uniform mat4 u_vp,u_last; out vec3 v_w,v_n,v_o; out float v_cap; out vec4 v_t; out vec2 v_uv; out float v_z; out vec4 v_now,v_was; flat out vec4 v_x; flat out float v_ground; flat out vec3 v_lev; 
 %NOISE%
 %LIGHT%
@@ -431,7 +438,7 @@ void main(){ vec4 h=texelFetch(u_nodes,ivec2(144,u_first+gl_InstanceID),0)      
   float flat_=gut?1.0:.45+.4*vnoise(vec2(run*40.0,seed+4.0)); vec3 o=S*cos(ang)+U*sin(ang)*flat_, w=p+o*r;
   v_o=vec3(cos(ang)*h.w,sin(ang)*h.w,run); v_cap=clamp(end/(gut?1.25:1.0),0.0,1.0); v_w=w; v_n=normalize(normalize(S*cos(ang)+U*sin(ang)/flat_)*max(cap,.05)+T*(u*2.0<float(last)?-1.0:1.0)*(1.0-cap)); v_t=vec4(T,1); float girth=6.2831853*h.w; v_uv=vec2(run/girth,ang/6.2831853); v_x=vec4(h.x,seed,h.z,cap);
   gl_Position=v_now=u_vp*vec4(w,1); v_was=u_last*vec4(mix(node(i,2).xyz,node(i+1,2).xyz,f)+(w-mix(b.xyz,c.xyz,f)),1); v_z=gl_Position.w;
-  vec4 m=u_vp*vec4(node(last/2,0).xyz,1); v_lev=m.w>.05?max(level(m.xy/m.w*.5+.5,.30*u_scale.y/m.w),bodies()*.62):vec3(0); if(v_ground>-50.0)v_lev*=dusk(m); })";
+  vec4 m=u_vp*vec4(node(last/2,0).xyz,1); v_lev=u_pass<.5&&m.w>.05?max(level(m.xy/m.w*.5+.5,.30*u_scale.y/m.w),bodies()*.62):vec3(0); if(u_pass<.5&&v_ground>-50.0) v_lev*=dusk(m); })";
 static const char k_rope_fs[] = R"(#version 330 core
 in vec3 v_w,v_n,v_o; in float v_cap; in vec4 v_t; in vec2 v_uv; in float v_z; in vec4 v_now,v_was; flat in vec4 v_x; flat in float v_ground; flat in vec3 v_lev; uniform sampler2DArray u_col,u_det; uniform vec4 u_tile[4]; uniform float u_pack;
 %NOISE%

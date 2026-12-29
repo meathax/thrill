@@ -82,7 +82,9 @@ void binding(Kit &k, const Model &m, const Place &p, const Row &r, const Binding
     const float size = 74 * std::min(p.T, 1.15f), key = right - p.pw * .085f, pad = right - p.pw * .275f, w = p.pw * .17f;
     if (on > .02f) { const float cx = r.option == 1 ? key : pad; k.fill({cx - w / 2, y - 41, w, 82}, hex(0x1A0805, .78f * on), 14); k.frame({cx - w / 2, y - 41, w, 82}, 3, hex(0xFFB066, .8f * on), 14); }
     float at = x; at += draw_prompt(k, b.game, at, y, size * .92f, b.held ? 1.f : .9f) + 30; if (b.held) k.glow(x + size * .46f, y, 210, 210, hex(0xFF6A18, .75f));
-    k.text(at, y + 20 * p.T, b.name.empty() ? r.label : b.name, say(m, label_type(on, 40 * p.T)), kLeft, pad - w / 2 - at - 20);
+    const Type t = say(m, label_type(on, 40 * p.T)); const float end = pad - w / 2 - 20, does = b.action.empty() ? end : at + std::max(Kit::width("Triangle", t), Kit::width("Square", t)) + 34;
+    k.text(at, y + 20 * p.T, b.name.empty() ? r.label : b.name, t, kLeft, std::min(end, does) - at - (b.action.empty() ? 0 : 14));
+    if (!b.action.empty()) { Type n = note_type(34 * p.T); n.col = mix(hex(0xC9A06A), hex(0xFFE2B8), on); k.text(does, y + 17 * p.T, b.action, n, kLeft, end - does); }
     for (int i = 0; i < 2; ++i) {
         const Prompt &v = i ? b.key : b.pad; const bool twice = i ? b.key_twice : b.pad_twice, changed = i ? b.key_changed : b.pad_changed; const float cx = i ? key : pad;
         if (v.cell < 0 && v.label.empty()) { Type n = note_type(34 * p.T); n.col = hex(0x9A9184); k.text(cx, y + 16 * p.T, "Not set", n, kMiddle, w - 20); } else prompt_mid(k, v, cx, y, size);
@@ -301,13 +303,16 @@ void menu(Kit &k, const Model &m, const Place &p, float dt, double now) {
     if (p.wide) { v.melt = 520; k.glass({-20, -20, edge + 380, p.VH + 40}, v); k.fill({-20, -20, p.VW + 40, p.VH + 40}, hex(0x060404, .16f * in)); k.dark(p.side.cx(), 250, 2500, 1000, .82f * in); } else k.glass({-20, -20, p.VW + 40, p.VH + 40}, v);
     k.push((1 - hold) * -110, 0, 1, 0, 0, in); const float cx = p.px + p.pw / 2; sign(k, cx, p.sign_y, m.title.empty() ? "PC Settings" : m.title, (1 - hold) * 300, -1, 80);
     if (!m.saves && !m.pages.empty()) {
-        const int n = (int)m.pages.size(); const float tw = std::min(440.f, (p.pw - 330) / (float)n), y = p.tabs_y, x = cx - tw * (float)n / 2; const Hint *turn = hint_of(m, Act::Page); if (turn) { const float a = prompt_wide(turn->prompt, 86), a2 = prompt_wide(turn->prompt2, 86); draw_prompt(k, turn->prompt, x - a - 26, y, 86); draw_prompt(k, turn->prompt2, x + tw * (float)n + 26, y, 86); spot(k, {x - a - 40, y - 60, a + 40, 120}, Hit::Page, 0, (m.page + n - 1) % n); spot(k, {x + tw * (float)n + 10, y - 60, a2 + 40, 120}, Hit::Page, 0, (m.page + 1) % n); }
-        static const Part icon[] = {P_eye, P_ear, P_hand, P_heart};
+        const int n = (int)m.pages.size(); const Hint *turn = hint_of(m, Act::Page); const float ends = turn ? 2 * (std::max(prompt_wide(turn->prompt, 86), prompt_wide(turn->prompt2, 86)) + 26) : 0, tw = std::min(440.f, (p.pw - ends) / (float)n), y = p.tabs_y, x = cx - tw * (float)n / 2; if (turn) { const float a = prompt_wide(turn->prompt, 86), a2 = prompt_wide(turn->prompt2, 86); draw_prompt(k, turn->prompt, x - a - 26, y, 86); draw_prompt(k, turn->prompt2, x + tw * (float)n + 26, y, 86); spot(k, {x - a - 40, y - 60, a + 40, 120}, Hit::Page, 0, (m.page + n - 1) % n); spot(k, {x + tw * (float)n + 10, y - 60, a2 + 40, 120}, Hit::Page, 0, (m.page + 1) % n); }
+        static const Part icon[] = {P_eye, P_ear, P_hand, P_heart, P_skull};
+        /* Word and picture shrink a little together where the strip is narrow; all tabs have their picture, or none. */
+        const float full_cap = 38 * std::min(p.T, 1.22f), room = tw - 52; float longest = 0; for (int i = 0; i < n; ++i) longest = std::max(longest, Kit::width(m.pages[(size_t)i], label_type(1, full_cap)));
+        const float fit = std::min(1.f, room / (longest + 84)); const bool pics = n <= 5 && fit * full_cap >= 28; const float f = pics ? fit : 1, cap = full_cap * f;
         for (int i = 0; i < n; ++i) {
             float &h = g_m.tab[(size_t)std::min(i, 7)]; h = m.calm || !g_m.warm ? (i == m.page ? 1.f : 0.f) : follow(h, i == m.page ? 1.f : 0.f, dt, .06f); const Box b{x + (float)i * tw + 10, y - 55, tw - 20, 110}; Plate q; q.cut = 18; q.bevel = 7; q.bare = 0; q.heat = .8f * h; q.tint = mix(hex(0x9A9692), hex(0xFFFFFF), h); k.plate(b, q);
             if (i == m.page) k.fill({b.x + b.w * .25f, b.y + b.h - 12, b.w * .5f, 6}, m.contrast ? hex(0xFFFFFF) : kGold, 3);
-            const float cap = 38 * std::min(p.T, 1.22f), room = b.w - 60; Type t = label_type(h, cap); if (h < .5f) t.col = m.contrast ? hex(0xE8E2D8) : hex(0xA79D8E); const float full = Kit::width(m.pages[(size_t)i], t); const bool pic = i < 4 && full + 92 < room; float tx = b.cx() - (full + (pic ? 84 : 0)) / 2; if (pic) { Art a; a.shadow = .6f; a.heat = .4f * h; a.tint = mix(hex(0x9A9692), hex(0xFFFFFF), h); k.piece(icon[i], tx + 32, y, 64, a); tx += 84; }
-            k.text(pic ? tx : b.cx(), y + cap / 2, m.pages[(size_t)i], t, pic ? kLeft : kMiddle, room); spot(k, b, Hit::Page, 0, i);
+            Type t = label_type(h, cap); if (h < .5f) t.col = m.contrast ? hex(0xE8E2D8) : hex(0xA79D8E); const float full = Kit::width(m.pages[(size_t)i], t); float tx = b.cx() - (full + (pics ? 84 * f : 0)) / 2; if (pics) { Art a; a.shadow = .6f; a.heat = .4f * h; a.tint = mix(hex(0x9A9692), hex(0xFFFFFF), h); k.piece(icon[i], tx + 32 * f, y, 64 * f, a); tx += 84 * f; }
+            k.text(pics ? tx : b.cx(), y + cap / 2, m.pages[(size_t)i], t, pics ? kLeft : kMiddle, room); spot(k, b, Hit::Page, 0, i);
         }
     }
     const float card_low = p.wide ? 0 : std::min(392 * std::min(p.T, 1.2f), std::max((p.bottom - p.top) * .36f, 236 * std::min(p.T, 1.2f))) + 64, most = p.bottom - p.top - card_low; float high = most; if (m.saves) high = std::min(most, spread(m, p).high); g_m.list_h = g_m.list_h <= 0 || m.calm ? high : follow(g_m.list_h, high, dt, .06f);

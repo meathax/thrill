@@ -10,6 +10,8 @@
 
 #include "tk_title_glue.h"
 #include "tk_match_profile.h"
+#include "tk_cheats.h"
+#include "tk_pad_layout.h"
 
 #include "../audio/tk_audio_plugin.h"
 #include "../input/tk_hotkey_chord.h"
@@ -1146,6 +1148,9 @@ void apply_all_settings_locked(GlueState &g,
     tk_fast_load_set_enabled(g.settings.system.fast_loading);
     tk_fast_load_set_faithful_mode(g.faithful_mode);
 
+    /* 4d. Cheats */
+    tk_cheats_set(g.settings.cheats.unlock_costumes, g.settings.cheats.unlock_characters, g.settings.cheats.ai_thrill_kills);
+
     /* 5. Input router (4 seats, bindings, calibration, rumble, chord) +
      * 6. Prompt VRAM plugin (style, high-contrast, live seat remap refresh) */
     push_controls_settings_locked(g, g.settings.controls);
@@ -1428,10 +1433,8 @@ bool hook_seat_reconnect(void *, uint32_t seat_index) {
 bool hook_seat_reset_keyboard_recovery(void *) {
     GlueState &g = glue();
     std::lock_guard<std::mutex> lk(g.mu);
-    tk_input_reset_seat_bindings(&g.router, 0u);
-    (void)tk_input_set_seat_sources(&g.router, 0u, TK_SOURCE_BOTH);
     tk_settings_init_seat_defaults(&g.settings.controls.seats[0], 0u);
-    sync_prompts_from_router_locked(g);
+    push_controls_settings_locked(g, g.settings.controls);      /* the defaults of the settings, not the router's own */
     return true;
 }
 
@@ -1677,6 +1680,9 @@ void populate_menu_hooks_locked(GlueState &g, TkMenuRuntimeHooks *out) {
     out->seat_remove = hook_seat_remove;
     out->seat_reconnect = hook_seat_reconnect;
     out->seat_reset_keyboard_recovery = hook_seat_reset_keyboard_recovery;
+    out->get_pad_layout = [](void *, uint32_t seat, TkPadLayout *l) { return tk_pad_layout_get(seat, l); };
+    out->set_pad_layout = [](void *, uint32_t seat, int kind) { return tk_pad_layout_set(seat, kind); };
+    out->pad_layout_news = [](void *, int32_t *told, char *text, size_t cap) { return tk_pad_layout_tick(told, text, cap); };
     out->get_card_status = hook_get_card_status;
     out->card_format = hook_card_format;
     out->card_restore_backup = hook_card_restore_backup;

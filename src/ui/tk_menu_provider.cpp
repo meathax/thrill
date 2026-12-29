@@ -3,8 +3,10 @@
 #include "tk_menu_view.h"
 #include "../input/tk_prompt_layer.h"
 #include "../title/tk_pc_save.h"
+#include "../title/tk_pad_layout_kinds.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfloat>
 #include <chrono>
@@ -247,7 +249,7 @@ struct ProviderState {
     TkThemePromptStyle last_auto_prompt = TK_THEME_PROMPT_XBOX;
 
     /* One step back after a reset. */
-    struct Undo { bool on = false; int row = 0; double left_sec = 0.0; TkSettings before{}; } undo;
+    struct Undo { bool on = false; int row = 0; double left_sec = 0.0; TkSettings before{}; std::array<int, TK_SETTINGS_MAX_SEATS> layouts{-1, -1, -1, -1}; } undo;
 
     /* The settings file: written a little after the last change. */
     bool save_due = false;
@@ -271,6 +273,7 @@ struct ProviderState {
     Note status;
     double status_left_sec = 0.0;
     std::string toast_text;
+    std::string layout_news;     /* the last message about the layout of the buttons */
     double toast_remaining_sec = 0.0;
     double toast_total_sec = 2.5;
     double toast_since = 0.0;
@@ -1401,6 +1404,7 @@ void ask_locked(ProviderState &s, const Item &item);
 int row_at_locked(ProviderState &s, int id);
 void close_menu_now_locked(ProviderState &s, TkMenuCloseReason reason, uint32_t closing_device_id);
 Rows page_rows_locked(const ProviderState &s, const TkSettings &set, int page, bool whole);
+constexpr int kResetRow[TK_PAGE_COUNT] = { ROW_VID_RESET, ROW_AUD_RESET, ROW_CTL_RESET, ROW_SYS_RESET_PAGE, ROW_CHT_RESET };
 
 /* ---- The rows of a page ----
  * `set` is what the values are read from: the settings as they are, or as they would be (that is how a
@@ -1799,6 +1803,26 @@ void audio_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r) {
     flip(ROW_AUD_MENU, "Menu Sounds", &TkAudioSettings::menu_sounds, "The metal ticks and clanks of this menu.");
 }
 
+/* The game's own table between its buttons and the moves (tk_pad_layout.h). -1: the game is not there to be asked. */
+int pad_layout_locked(const ProviderState &s, uint32_t seat, TkPadLayout *out = nullptr) {
+    TkPadLayout l{};
+    if (!s.has_hooks || !s.hooks.get_pad_layout || !s.hooks.get_pad_layout(s.hooks.user_data, seat, &l)) return -1;
+    if (out) *out = l;
+    return l.kind;
+}
+bool set_pad_layout_locked(ProviderState &s, uint32_t seat, int kind) {
+    if (!s.has_hooks || !s.hooks.set_pad_layout || !s.hooks.set_pad_layout(s.hooks.user_data, seat, kind)) return false;
+    s.settings.controls.layouts_told = tk_pad_layout_tell(s.settings.controls.layouts_told, seat, kind);      /* he chose it here: nothing to tell */
+    touch_locked(s);
+    save_committed_settings_locked(s);
+    return true;
+}
+std::array<int, TK_SETTINGS_MAX_SEATS> pad_layouts_locked(const ProviderState &s) {
+    std::array<int, TK_SETTINGS_MAX_SEATS> k{};
+    for (uint32_t i = 0; i < TK_SETTINGS_MAX_SEATS; ++i) k[i] = pad_layout_locked(s, i);
+    return k;
+}
+
 void controls_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r) {
     const uint32_t seat = s.selected_seat < TK_SETTINGS_MAX_SEATS ? s.selected_seat : 0u, next = (seat + 1u) % TK_SETTINGS_MAX_SEATS;
     const TkSeatConfig &c = set.controls.seats[seat], &c0 = standard_settings().controls.seats[seat];
@@ -1851,6 +1875,19 @@ void controls_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r
             apply_controls_to_host_locked(p, false);
         }).says("How far a trigger is pulled before it counts as pressed.");
 
+    r.under("Fight Layout");
+    TkPadLayout moves{};
+    const int layout = pad_layout_locked(s, seat, &moves);
+    std::string does;
+    for (const int k : { TK_BTN_SQUARE, TK_BTN_TRIANGLE, TK_BTN_CROSS, TK_BTN_CIRCLE }) {
+        const char *const a = tk_pad_action_name(moves.act[k]);
+        does += (does.empty() ? "" : ", ") + std::string(tk_settings_ps1_button_name(static_cast<TkPs1Button>(k))) + ": " + (*a ? a : "not used");
+    }
+    r.choice(ROW_CTL_LAYOUT, "Punches and Kicks", { "Preset 1 (Standard)", "Preset 2", "Preset 3", "Preset 4", "Custom" }, layout < 0 ? 0 : (layout + TK_PAD_LAYOUTS - 1) % TK_PAD_LAYOUTS, 0,
+        [seat](ProviderState &p, int i) { (void)set_pad_layout_locked(p, seat, (i + 1) % TK_PAD_LAYOUTS); })
+        .says("Which button does which move in a fight. The same as Controller Config in the game's own options, where Custom is put together.", layout < 0 ? "" : does)
+        .off(is_netplay_locked(s), "Not during an online match.").off(layout < 0, "Available once the game is running.");
+
     r.under("Buttons", "Choose one, then press the new button or key.");
     const int family = pad_family_locked(s, seat);
     for (const int k : kButtonOrder) {
@@ -1863,7 +1900,9 @@ void controls_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r
         i.pick = [k](ProviderState &p, int o) { catch_binding_locked(p, k, o == 0, o == 1); };
         i.run = [k](ProviderState &p, uint32_t) { catch_binding_locked(p, k, true, true); };
         std::string also = shared_binding_locked(set, seat, k);
-        std::snprintf(b, sizeof(b), "What Player %u presses for %s. If another button has it already, the two trade places.", seat + 1u, i.v.label.c_str());
+        const char *const move = layout < 0 ? "" : tk_pad_action_name(moves.act[k]);
+        std::snprintf(b, sizeof(b), "What Player %u presses for %s%s%s%s. If another button has it already, the two trade places.", seat + 1u, i.v.label.c_str(),
+                      *move ? " (" : "", move, *move ? " in a fight)" : "");
         i.says(b, std::move(also));
     }
 
@@ -1972,6 +2011,27 @@ void system_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r) 
     r.item.back().v.standard_text = key_words(def.graphics.quick_switch_key);
 }
 
+constexpr const char *kCheatsRest = "Cheats rest during an online match. Your choice is kept for afterwards.";
+void cheats_rows_locked(const ProviderState &s, const TkSettings &set, Rows &r) {
+    const bool online = is_netplay_locked(s);
+    const auto flip = [&](int id, const char *label, bool TkCheatSettings::*which, const char *about, const char *on, const char *off) {
+        r.toggle(id, label, set.cheats.*which, standard_settings().cheats.*which,
+            [which](ProviderState &p, bool x) { p.settings.cheats.*which = x; applied_locked(p); })
+            .says(about, set.cheats.*which ? on : off).off(online, kCheatsRest);
+    };
+    r.under("Unlock");
+    flip(ROW_CHT_COSTUMES, "Unlock All Costumes", &TkCheatSettings::unlock_costumes,
+        "Every costume of every fighter can be chosen, the secret ones too. Your saved progress is not changed.",
+        "On the select screens at once. Switched off, the secret costumes are locked again.", "The secret costumes stay locked.");
+    flip(ROW_CHT_CHARACTERS, "Unlock All Characters", &TkCheatSettings::unlock_characters,
+        "The hidden fighters Cain, Judas and Marukka can be chosen in every mode, Arcade included. Your saved progress is not changed.",
+        "On the select screens at once. Switched off, only the fighters you have won stay.", "Only the fighters you have won can be chosen, and never Marukka in Arcade.");
+    r.under("Fight");
+    flip(ROW_CHT_AI_KILLS, "AI Thrill Kills", &TkCheatSettings::ai_thrill_kills,
+        "Computer fighters end the match with one of their Thrill Kills, picked at random, instead of their usual finisher. With three or more fighters alive the short kill stays.",
+        "From the next finisher on, also in a running match.", "Computer fighters use their usual finisher.");
+}
+
 /* What `after` would change on a page, one line for each row that reads differently. */
 std::vector<std::string> changes_locked(const ProviderState &s, const TkSettings &after, int page, size_t most) {
     const Rows now = page_rows_locked(s, s.settings, page, false), then = page_rows_locked(s, after, page, false);
@@ -2018,6 +2078,8 @@ TkSettings page_at_standard_locked(const ProviderState &s, int page) {
         t.ui.high_contrast = def.ui.high_contrast; t.ui.reduce_flashes = def.ui.reduce_flashes; t.ui.pause_on_focus_loss = def.ui.pause_on_focus_loss;
         t.system.show_fps_overlay = def.system.show_fps_overlay; t.system.fast_loading = def.system.fast_loading;
         std::memcpy(t.graphics.quick_switch_key, def.graphics.quick_switch_key, sizeof(def.graphics.quick_switch_key));
+    } else if (page == TK_PAGE_CHEATS) {
+        t.cheats = def.cheats;
     }
     return t;
 }
@@ -2035,21 +2097,29 @@ Rows page_rows_locked(const ProviderState &s, const TkSettings &set, int page, b
     else if (page == TK_PAGE_AUDIO) audio_rows_locked(s, set, r);
     else if (page == TK_PAGE_CONTROLS) controls_rows_locked(s, set, r);
     else if (page == TK_PAGE_SYSTEM) system_rows_locked(s, set, r);
+    else if (page == TK_PAGE_CHEATS) cheats_rows_locked(s, set, r);
     if (!whole) return r;
 
     r.under("Defaults");
-    static const int reset_id[TK_PAGE_COUNT] = { ROW_VID_RESET, ROW_AUD_RESET, ROW_CTL_RESET, ROW_SYS_RESET_PAGE };
-    static const char *const keeps[TK_PAGE_COUNT] = { "Original or Remaster, the window and the aspect ratio stay.", "", "The other players stay as they are.", "Saves and the active slot stay." };
+    static const char *const keeps[TK_PAGE_COUNT] = { "Original or Remaster, the window and the aspect ratio stay.", "", "The other players stay as they are.", "Saves and the active slot stay.", "Your saved progress stays." };
     std::vector<std::string> will = changes_locked(s, page_at_standard_locked(s, page), page, 6);
+    if (page == TK_PAGE_CONTROLS)
+        if (const int layout = pad_layout_locked(s, std::min<uint32_t>(s.selected_seat, TK_SETTINGS_MAX_SEATS - 1)); layout >= 0 && layout != TK_PAD_LAYOUT_STANDARD)
+            will.insert(will.begin(), std::string("Punches and Kicks: ") + tk_pad_layout_name(layout) + " to Preset 1");
     const bool nothing = will.empty();
     if (keeps[page][0]) will.push_back(keeps[page]);
-    r.action(reset_id[page], "Reset This Page", "Reset", [page](ProviderState &p, uint32_t) { reset_page_locked(p, page); })
-        .says(std::string("Puts this page back to its defaults.") + (keeps[page][0] ? " " : "") + keeps[page]).off(nothing, "Everything here is at its default.").asks("Reset", std::move(will));
+    if (page == TK_PAGE_CHEATS) {
+        r.action(ROW_CHT_RESET, "Turn All Cheats Off", "Turn Off", [page](ProviderState &p, uint32_t) { reset_page_locked(p, page); })
+            .says(std::string("The game is as it was without cheats. ") + keeps[page]).off(nothing, "All cheats are off.").off(is_netplay_locked(s), kCheatsRest).asks("Turn Off", std::move(will));
+        return r;
+    }
+    r.action(kResetRow[page], "Reset This Page", "Reset", [page](ProviderState &p, uint32_t) { reset_page_locked(p, page); })
+        .says(std::string(page == TK_PAGE_CONTROLS ? "Buttons, keys and the rest of this page go back to their defaults, and the fight layout to Preset 1, the standard of the game." : "Puts this page back to its defaults.") + (keeps[page][0] ? " " : "") + keeps[page]).off(nothing, "Everything here is at its default.").asks("Reset", std::move(will));
     if (page != TK_PAGE_SYSTEM) return r;
 
     r.action(ROW_SYS_RESET_ALL, "Reset All Settings", "Reset", [](ProviderState &p, uint32_t) { reset_all_locked(p); })
-        .says("Puts all four pages back to their defaults. Your saves and the active slot stay.")
-        .asks("Reset All", { "Video, Audio, Controls of all players and System go back to their defaults.", "Saves and the active slot stay." });
+        .says("Puts all five pages back to their defaults. Your saves and the active slot stay.")
+        .asks("Reset All", { "Video, Audio, Controls of all players, System and Cheats go back to their defaults.", "All players get the standard fight layout, Preset 1.", "Saves and the active slot stay." });
     r.under("Leave");
     const bool in_game = current_context_locked(s) == TK_CONTEXT_RUNTIME_GAME;
     r.action(ROW_SYS_RESTART, "Restart Game", "Restart", [](ProviderState &p, uint32_t device) { restart_game_locked(p, device); })
@@ -2135,13 +2205,14 @@ void offer_undo_locked(ProviderState &s, int row_id, const TkSettings &before, d
     s.undo.row = row_id;
     s.undo.left_sec = sec;
     s.undo.before = before;
+    s.undo.layouts.fill(-1);
     touch_locked(s);
 }
 
-/* "2:499,204,320,490": the page the menu was left on, and the chosen row of every page. */
+/* "2:499,204,320,490,500": the page the menu was left on, and the chosen row of every page. */
 void remember_focus_locked(ProviderState &s) {
     char at[sizeof(s.settings.ui.menu_focus)];
-    std::snprintf(at, sizeof(at), "%d:%d,%d,%d,%d", static_cast<int>(s.page), s.focus_id[0], s.focus_id[1], s.focus_id[2], s.focus_id[3]);
+    std::snprintf(at, sizeof(at), "%d:%d,%d,%d,%d,%d", static_cast<int>(s.page), s.focus_id[0], s.focus_id[1], s.focus_id[2], s.focus_id[3], s.focus_id[4]);
     if (std::strcmp(at, s.settings.ui.menu_focus) == 0) return;
     std::memcpy(s.settings.ui.menu_focus, at, sizeof(at));
     s.save_due = !s.settings_path.empty();
@@ -2151,7 +2222,8 @@ void recall_focus_locked(ProviderState &s) {
     std::memset(s.focus_id, 0, sizeof(s.focus_id));
     std::memset(s.focus_at, 0, sizeof(s.focus_at));
     s.page = TK_PAGE_VIDEO;
-    if (std::sscanf(s.settings.ui.menu_focus, "%d:%d,%d,%d,%d", &page, &id[0], &id[1], &id[2], &id[3]) != 5 || page < 0 || page >= TK_PAGE_COUNT) return;
+    /* Before the page of cheats there were four rows in it. */
+    if (std::sscanf(s.settings.ui.menu_focus, "%d:%d,%d,%d,%d,%d", &page, &id[0], &id[1], &id[2], &id[3], &id[4]) < 5 || page < 0 || page >= TK_PAGE_COUNT) return;
     s.page = static_cast<TkSettingPage>(page);
     for (int i = 0; i < TK_PAGE_COUNT; ++i) s.focus_id[i] = id[i];
 }
@@ -2516,11 +2588,13 @@ void card_action_locked(ProviderState &s, int slot, bool format) {
 
 void reset_page_locked(ProviderState &s, int page) {
     const TkSettings before = s.settings;
+    const auto layouts = pad_layouts_locked(s);
     put_settings_locked(s, page_at_standard_locked(s, page), false);
+    if (page == TK_PAGE_CONTROLS) (void)set_pad_layout_locked(s, std::min<uint32_t>(s.selected_seat, TK_SETTINGS_MAX_SEATS - 1), TK_PAD_LAYOUT_STANDARD);
     ++s.pointer_serial;
-    static const int reset_id[TK_PAGE_COUNT] = { ROW_VID_RESET, ROW_AUD_RESET, ROW_CTL_RESET, ROW_SYS_RESET_PAGE };
-    offer_undo_locked(s, reset_id[page], before, 20.0);
-    set_status_locked(s, "This page is at its defaults.");
+    offer_undo_locked(s, kResetRow[page], before, 20.0);
+    if (page == TK_PAGE_CONTROLS) s.undo.layouts = layouts;
+    set_status_locked(s, page == TK_PAGE_CHEATS ? "All cheats are off." : "This page is at its defaults.");
 }
 
 void reset_all_locked(ProviderState &s) {
@@ -2539,9 +2613,12 @@ void reset_all_locked(ProviderState &s) {
         std::memcpy(c.preferred_device_guid, was.preferred_device_guid, sizeof(was.preferred_device_guid));
         std::memcpy(c.preferred_device_serial, was.preferred_device_serial, sizeof(was.preferred_device_serial));
     }
+    const auto layouts = pad_layouts_locked(s);
     put_settings_locked(s, next, false);
+    for (uint32_t i = 0; i < TK_SETTINGS_MAX_SEATS; ++i) (void)set_pad_layout_locked(s, i, TK_PAD_LAYOUT_STANDARD);
     ++s.pointer_serial;
     offer_undo_locked(s, ROW_SYS_RESET_ALL, before, 20.0);
+    s.undo.layouts = layouts;
     set_status_locked(s, "All settings are at their defaults. Your saves are untouched.");
     /* The window and the aspect ratio are tried first, like any change of them. */
     TkDisplaySettings window = next.display;
@@ -2560,7 +2637,9 @@ void undo_locked(ProviderState &s) {
     const TkSettings before = s.undo.before;
     const int row = s.undo.row;
     s.undo.on = false;
+    const auto layouts = s.undo.layouts;
     put_settings_locked(s, before, true);
+    for (uint32_t i = 0; i < TK_SETTINGS_MAX_SEATS; ++i) if (layouts[i] >= 0) (void)set_pad_layout_locked(s, i, layouts[i]);
     moved_locked(s, row, -1);
     ++s.pointer_serial;
     set_status_locked(s, "Taken back.");
@@ -2793,6 +2872,7 @@ void reset_or_undo_locked(ProviderState &s) {
     if (v.standard_text.empty()) { refuse_locked(s, v.id, ""); return; }
     if (!(v.flags & kChanged)) { refuse_locked(s, v.id, "This is the default."); return; }
     const TkSettings before = s.settings;
+    const auto layouts = pad_layouts_locked(s);
     if (v.widget == Widget::Slider) {
         slide_locked(s, item, v.standard_number);
     } else if (v.widget == Widget::Binding) {
@@ -2813,6 +2893,7 @@ void reset_or_undo_locked(ProviderState &s) {
         pick_locked(s, item, v.standard, 0);
     }
     if (!trying(s)) offer_undo_locked(s, v.id, before, 10.0);
+    if (v.id == ROW_CTL_LAYOUT) s.undo.layouts = layouts;
 }
 
 /* The shortcuts: one button for what a page offers beside its rows. */
@@ -2862,9 +2943,12 @@ void fill_controls_locked(const ProviderState &s, Model &m) {
     const int family = pad_family_locked(s, shown);
     const unsigned pressed = ~static_cast<unsigned>(st.mapped_ps1_word) & 0xFFFFu;
     const bool contrast = s.settings.ui.high_contrast;
+    TkPadLayout moves{};
+    (void)pad_layout_locked(s, shown, &moves);
     for (const int k : kButtonOrder) {
         Binding b;
         b.button = k;
+        b.action = tk_pad_action_name(moves.act[k]);
         b.name = tk_settings_ps1_button_name(static_cast<TkPs1Button>(k));
         b.game = pad_prompt(d.pad_bindings[k], 1, contrast);            /* where it sits on a PlayStation pad */
         b.pad = pad_prompt(c.pad_bindings[k], family, contrast);
@@ -3240,6 +3324,15 @@ void tick_main_thread_locked(ProviderState &s, double dt_sec) {
         s.identify_rumble_device_id = 0;
     }
 
+    /* A layout of the buttons was chosen on the game's own page, or came with a saved game: say so,
+     * but not into this menu or in the place of another message ("Loaded Slot 2"), which would take it away unread. */
+    const bool may_tell = !s.open && s.phase == Phase::Closed && (s.toast_remaining_sec <= 0.0 || s.toast_text == s.layout_news);
+    if (char news[192]; s.has_hooks && s.hooks.pad_layout_news && s.hooks.pad_layout_news(s.hooks.user_data, may_tell ? &s.settings.controls.layouts_told : nullptr, news, sizeof(news))) {
+        s.layout_news = news;
+        set_toast_locked(s, news, 7.0);
+        save_committed_settings_locked(s);
+    }
+
     /* 5. The settings file, half a second after the last change. */
     if (s.save_due && (s.save_left_sec -= dt_sec) <= 0.0) flush_save_locked(s);
     tk_menu_sound_tick();
@@ -3329,7 +3422,7 @@ void caught_key_locked(ProviderState &s, SDL_Scancode code) {
     if (!s.catch_key) return;
     const char *name = SDL_GetScancodeName(code);
     if (!name || !name[0] || std::strlen(name) >= TK_SETTINGS_BINDING_MAX) { refuse_locked(s, 0, "This key cannot be used. Choose another."); return; }
-    if (code == SDL_SCANCODE_F1) { refuse_locked(s, 0, "F1 opens this menu. Choose another key."); return; }
+    if (code == SDL_SCANCODE_F1 || code == SDL_SCANCODE_F10) { refuse_locked(s, 0, code == SDL_SCANCODE_F1 ? "F1 opens this menu. Choose another key." : "F10 opens this menu. Choose another key."); return; }
     if (s.catching == ProviderState::CATCH_BUTTON) {
         if (code == resolve_quick_switch_scancode(s.settings.graphics.quick_switch_key)) {
             refuse_locked(s, 0, "This key changes between Original and Remaster. Choose another.");
@@ -4325,7 +4418,9 @@ void draw_row(Canvas &c, const Row &r, ImVec2 a, ImVec2 b, bool chosen) {
     }
     float x = a.x + 18.0f * sc;
     ImFont *fl = chosen ? fb : fr;
-    const std::string label = fitted(fl, r.label, label_end - x - 24.0f * sc);
+    std::string words = r.label;
+    if (r.widget == Widget::Binding) for (const Binding &q : c.m.bindings) if (q.button == r.id - ROW_CTL_BIND && !q.action.empty()) words += " - " + q.action;
+    const std::string label = fitted(fl, words, label_end - x - 24.0f * sc);
     c.text(fl, x, mid - fl->FontSize * 0.5f, r.enabled ? c.c.text_primary : c.c.text_disabled, label);
     x += calc_text_size(fl, label.c_str()).x + 12.0f * sc;
     if ((r.flags & kChanged) && r.enabled) c.dl->AddCircleFilled(ImVec2(x, mid), 3.0f * sc, to_imu32(c.c.accent_active), 12);        /* not at its default */
@@ -5156,7 +5251,7 @@ static std::string tk_view_json(const Model &m, bool whole) {
         list("seats", m.seats.size(), [&](size_t i) { const Seat &x = m.seats[i]; o += '{'; word("name", x.name); word("device", x.device); num("shown", x.shown); num("connected", x.connected); num("keyboard", x.keyboard); num("lost", x.lost); o += '}'; });
         list("bindings", m.bindings.size(), [&](size_t i) {
             const Binding &x = m.bindings[i];
-            o += '{'; num("button", x.button); word("name", x.name); prompt("game", x.game); prompt("pad", x.pad); prompt("key", x.key); word("pad_name", x.pad_name); word("key_name", x.key_name);
+            o += '{'; num("button", x.button); word("name", x.name); word("action", x.action); prompt("game", x.game); prompt("pad", x.pad); prompt("key", x.key); word("pad_name", x.pad_name); word("key_name", x.key_name);
             num("pad_changed", x.pad_changed); num("key_changed", x.key_changed); num("pad_twice", x.pad_twice); num("key_twice", x.key_twice); num("held", x.held); o += '}';
         });
         list("slots", m.slots.size(), [&](size_t i) {

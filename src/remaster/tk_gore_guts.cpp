@@ -31,6 +31,7 @@ Quat turn_of(const Pose &q) {
 float at(V3 v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
 float clamp(float v, float a, float b) { return std::max(a, std::min(b, v)); }
 V3 mix(V3 a, V3 b, float k) { return a + (b - a) * k; }
+V3 most(V3 v, float m) { const float l = length(v); return l > m ? v * (m / l) : v; }
 V3 out_of(const Pose &q, V3 l) {
     return {q.r[0] * l.x + q.r[1] * l.y + q.r[2] * l.z + q.t.x, q.r[3] * l.x + q.r[4] * l.y + q.r[5] * l.z + q.t.y, q.r[6] * l.x + q.r[7] * l.y + q.r[8] * l.z + q.t.z};
 }
@@ -78,6 +79,7 @@ void ride(const Chunk &c, const Pose &q, V3 swing, V3 &p, Quat &o) {
     if (const float a = length(swing); a > 1e-5f) { const V3 x = swing * (std::sin(a * .5f) / a); o = unit(mul(Quat{x.x, x.y, x.z, std::cos(a * .5f)}, o)); }
     p = p - turn(o, c.tip);
 }
+constexpr float kRoll = 20.f;                 /* rad/s: wet flesh slips rather than turn faster than this under a kick */
 bool hard(Meat k) { return k == Meat::Bone || k == Meat::Tooth; }
 bool finite(V3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 } // namespace
@@ -809,13 +811,15 @@ void Guts::move(Chunk &c, const Frame &f) {
             if (crushed_.size() < 24) crushed_.push_back({c.p, carried, big, s.n(), c.slot, c.who, c.cook});
         }
         c.rest = false; c.still = 0; c.v = V3{carried.x * .55f, std::min(1.6f, std::fabs(carried.y) * .3f + .25f * length(carried)), carried.z * .55f};
-        c.w = cross(V3{0, 1, 0}, c.v) * (1.f / std::max(.02f, big));
+        c.w = most(cross(V3{0, 1, 0}, c.v) * (1.f / std::max(.02f, big)), kRoll);
         c.p = p;
     }
     around(c.p, big + length(c.v) * kTickSec + .05f);
     const float h = kStepSec, bounce = hard(c.kind) ? .36f : .09f, grip = hard(c.kind) ? .10f : c.kind == Meat::Eye ? .04f : .20f;
+    const float stick = (c.kind == Meat::Eye ? .25f : .60f) * kG * h;      /* what a slope of 14 or 31 degrees pulls in a step: on less it lies still */
     Dice drip(c.seed + (uint32_t)(c.age * 30.f + .5f) * 7919u);
-    bool ground = false;
+    bool ground = false, borne = false;
+    V3 up{0, 1, 0};                                        /* out of what it lies on */
     for (int k = 0; k < kStepsPerTick; ++k) {
         c.v.y -= kG * h; c.v = c.v * (1.f - .25f * h);
         c.p = c.p + c.v * h;
@@ -830,15 +834,17 @@ void Guts::move(Chunk &c, const Frame &f) {
             const float vn = dot(c.v, q.n);
             V3 vt = c.v - q.n * vn;
             const bool floor_ = q.n.y > .6f;
-            ground |= floor_; if (floor_) c.chart = (int16_t)i;
+            ground |= floor_; if (floor_) { c.chart = (int16_t)i; up = q.n; }
             if (vn < 0) {
                 if (vn < -.7f) {                                                  /* it lands */
                     c.squash_v += std::min(9.f, -vn * 2.4f);
                     mark(i, c.p - q.n * r, vt, clamp(big * (hard(c.kind) ? .40f : 1.05f) + .008f, .012f, .15f), clamp(.10f - vn * .05f, .1f, .42f), clamp(1.f + length(vt) * .35f, 1.f, 2.6f), PaintKind::Splat, c.seed + c.uid * 31u + (uint32_t)k);
                     if (!hard(c.kind)) for (int i = (int)std::min(26.f, -vn * big * 90.f * std::exp(-c.age * .5f)); i > 0; --i) fleck(c.p - q.n * (r * .7f) + drip.ball() * (big * .8f), vt * .35f + q.n * drip.r(.4f, .5f - vn * .28f) + drip.ball() * drip.r(.4f, 1.5f), drip.r(.0007f, .0021f), drip.r(.35f, .8f));      /* and throws up what clung to it */
                 }
-                c.v = vt * (1.f - grip) + q.n * (-vn * (vn < -.5f ? bounce : 0.f));
-                c.w = c.w * .55f + cross(q.n, vt) * (.45f / std::max(.012f, r));
+                V3 slide = vt * (1.f - grip);
+                if (floor_) { const float l = length(slide), held = stick * q.n.y; slide = l > held ? slide * (1.f - held / l) : V3{0, 0, 0}; }
+                c.v = slide + q.n * (-vn * (vn < -.5f ? bounce : 0.f));
+                c.w = c.w * .55f + most(cross(q.n, vt) * (1.f / std::max(.012f, r)), kRoll) * .45f;
                 if (!floor_ && !hard(c.kind) && length(vt) < 1.2f) c.v = c.v * .55f;                /* wet meat clings to a wall and slides */
             }
             const float slip = length(vt) * h;
@@ -846,23 +852,28 @@ void Guts::move(Chunk &c, const Frame &f) {
             if (c.slid > .045f && slip > .0012f && c.kind != Meat::Tooth) { c.slid = 0; mark(i, c.p - q.n * r, vt, clamp(big * .62f, .008f, .045f), .14f, 2.2f, PaintKind::Smear, c.seed + (uint32_t)(c.age * 60.f)); }
         }
     }
-    if (c.skip == 0 && body(f, c.p, big * .7f, carried, -1)) { c.v = c.v * .6f + carried * .4f; }
+    if (const V3 was = c.p; c.skip == 0 && body(f, c.p, big * .7f, carried, -1)) {
+        c.v = c.v * .6f + carried * .4f;
+        c.w = c.w * .25f;                                  /* flesh takes its spin as the floor does: nothing else would, and it turned on a dead man for ever */
+        const V3 push = c.p - was; borne = push.y > .5f * length(push);
+    }
     if (const float v = length(c.v); v > 1.1f && c.age < 1.8f && c.kind != Meat::Tooth) for (int i = std::min(4, 1 + (int)(big * 40.f)); i > 0; --i)      /* a string of drops behind it */
         if (drip.u() < (hard(c.kind) ? .3f : .85f)) fleck(mix(c.prev, c.p, drip.u()) + drip.ball() * (big * .6f), c.v * drip.r(.35f, .75f) + drip.ball() * .55f, drip.r(.0006f, .0019f), drip.r(.4f, .9f));
     /* jelly */
     c.squash_v += (-c.squash * 420.f - c.squash_v * 11.f) * kTickSec * .5f; c.squash_v = clamp(c.squash_v, -10.f, 10.f);
     c.squash = clamp(c.squash + c.squash_v * kTickSec, -.28f, .38f);
-    if (ground) {
-        c.down = true;
-        /* roll onto the flattest side */
+    const float v = length(c.v);
+    if (ground || borne) {                                 /* roll onto the flattest side */
         const int flat = c.half.x <= c.half.y && c.half.x <= c.half.z ? 0 : c.half.y <= c.half.z ? 1 : 2;
-        const float v = length(c.v);
         if (v < .9f && c.kind != Meat::Eye) {
             V3 a = turn(c.q, V3{flat == 0 ? 1.f : 0.f, flat == 1 ? 1.f : 0.f, flat == 2 ? 1.f : 0.f});
-            if (a.y < 0) a = a * -1.f;
-            c.q = blend(c.q, mul(between(a, V3{0, 1, 0}), c.q), .22f);
+            if (dot(a, up) < 0) a = a * -1.f;
+            c.q = blend(c.q, mul(between(a, up), c.q), .22f);
             c.w = c.w * .6f;
         }
+    }
+    if (ground) {
+        c.down = true;
         c.v = c.v * .90f;
         if (v < .10f && length(c.p - c.prev) < .0025f && std::fabs(c.squash_v) < .2f) { if (++c.still > 8) { c.rest = true; c.v = c.w = V3{0, 0, 0}; c.squash = c.squash_v = 0; } } else c.still = 0;
     }
@@ -957,9 +968,10 @@ void Guts::move(Rope &r, const Frame &f) {
             if (l < 1e-5f) continue;
             const V3 fwd = d * (1 / l), x = normalize(cross(fwd, std::fabs(fwd.y) < .8f ? V3{0, 1, 0} : V3{1, 0, 0}), {0, 0, 1}), y = cross(fwd, x);
             const V3 q = ((r.p[i] + r.p[i + 2]) * .5f + x * ca[i] + y * sa[i] - r.p[i + 1]) * (.30f * r.curl);
-            r.p[i + 1] = r.p[i + 1] + q;
-            if (!(i == 0 && pinned[0])) r.p[i] = r.p[i] - q * .5f;
-            if (!(i + 3 == r.n && pinned[1])) r.p[i + 2] = r.p[i + 2] - q * .5f;
+            const V3 calm = q * .8f;                         /* so much of it gives no speed: all of it did, and the frill drove itself round and round */
+            r.p[i + 1] = r.p[i + 1] + q; r.old[i + 1] = r.old[i + 1] + calm;
+            if (!(i == 0 && pinned[0])) { r.p[i] = r.p[i] - q * .5f; r.old[i] = r.old[i] - calm * .5f; }
+            if (!(i + 3 == r.n && pinned[1])) { r.p[i + 2] = r.p[i + 2] - q * .5f; r.old[i + 2] = r.old[i + 2] - calm * .5f; }
         }
         /* Nine times: pull every link to its length, then bend it back where it folds. Link after link, each waits for the root and the
          * division of the one before it, so the eighteen passes run together, each two links behind the one it follows: no pass ever sees
@@ -1012,7 +1024,15 @@ void Guts::move(Rope &r, const Frame &f) {
         }
     }
     V3 v{0, 0, 0};
-    for (int i = pinned[0] ? 2 : 0; i < r.n; ++i) { const V3 was = r.p[i]; v = V3{0, 0, 0}; if (body(f, r.p[i], r.radius, v, -1)) r.old[i] = r.old[i] + (r.p[i] - was) - v * (kStepSec * .35f); }
+    for (int i = pinned[0] ? 2 : 0; i < r.n; ++i) {
+        const V3 was = r.p[i]; v = V3{0, 0, 0};
+        if (!body(f, r.p[i], r.radius, v, -1)) continue;
+        /* It goes with the skin it lies on and loses what drove it in. That used to stay, and what hung on a dead man thrashed about for ever. */
+        const V3 n = normalize(r.p[i] - was, {0, 1, 0}), go = most(v, 5.f) * kStepSec; V3 rel = was - r.old[i] - go;
+        rel = rel - n * std::min(0.f, dot(rel, n));
+        if (dot(v, v) < 1.f) r.p[i] = mix(r.p[i], r.prev[i] + v * kTickSec, .7f);      /* it sticks, or it is thrown from one side of an edge to the other every tick */
+        r.old[i] = r.p[i] - go - rel * .5f;
+    }
     /* The camera of a kill stands in the middle of it: what flies at the lens slides past it. */
     if (f.finisher >= 0 && !r.rest) {
         const float *w = f.view, *t = f.view_t;

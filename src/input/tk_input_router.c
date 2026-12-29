@@ -216,7 +216,8 @@ static void init_default_seat_bindings(TkInputSeatConfig *seat) {
     seat->bindings[TK_PS1_IDX_DOWN].pad_primary     = tk_input_pad_button(TK_PAD_BTN_DPAD_DOWN);
     seat->bindings[TK_PS1_IDX_LEFT].pad_primary     = tk_input_pad_button(TK_PAD_BTN_DPAD_LEFT);
 
-    /* Keyboard defaults (arrows + WASD, Z/X/C/V + J/K/U/I, Q/E/1/3, Enter/Backspace).
+    /* Only until the settings are read, a moment after the start: what a player has by default is
+     * k_default_p1_key_bindings in tk_settings.c. (arrows + WASD, Z/X/C/V + J/K/U/I, Q/E/1/3, Enter/Backspace)
      * F1 is intentionally never bound here (reserved for PC SETTINGS). */
     seat->bindings[TK_PS1_IDX_UP].key_primary        = tk_input_key(TK_SCANCODE_UP);
     seat->bindings[TK_PS1_IDX_UP].key_secondary      = tk_input_key(TK_SCANCODE_W);

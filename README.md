@@ -38,12 +38,13 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 - **Online play** - two to four players with rollback, by room code or from the list on your own network. The computer fills empty places.
 - **PC saves** - three save slots, auto-save and backups instead of memory card screens. An old memory card is taken over.
 - **PC Settings in the game** - `F1`, `Select + Start` or `L3 + R3` opens every option.
+- **Cheats** - a page in PC Settings opens all costumes and all fighters, Marukka in Arcade included, and makes computer fighters end a match with a random Thrill Kill. Saved progress stays as it is.
 - **Enhanced Sound** - the game's own voices, music and effects, rendered in better quality.
 - **Native code** - the game is statically recompiled for Windows x64.
 
 ## Play
 
-Download `ThrillKill-1.0.zip` from [Releases](https://github.com/meathax/thrill/releases). Unpack it into a folder with a short path, for example `C:\Games\ThrillKill`.
+Download `ThrillKill-1.01.zip` from [Releases](https://github.com/meathax/thrill/releases). Unpack it into a folder with a short path, for example `C:\Games\ThrillKill`.
 
 Run `ThrillKill.exe` and choose your disc image, or drop the `.cue` or `.chd` on it. The disc is checked and the game is compiled once, which takes several minutes. Later starts go straight to the game. You need Windows 10 or 11 x64, about 3 GB of free space and a folder with a short path.
 

@@ -41,6 +41,7 @@ enum RowId : int {
     ROW_CTL_SEAT = 300, ROW_CTL_KEYBOARD, ROW_CTL_IDENTIFY, ROW_CTL_SWAP,
     ROW_CTL_RUMBLE = 310, ROW_CTL_DEADZONE, ROW_CTL_TRIGGER,
     ROW_CTL_BIND = 320,                          /* + TkPs1Button, 16 rows */
+    ROW_CTL_LAYOUT = 336,                        /* which button does what in a fight: the game's own table */
     ROW_CTL_PROMPTS = 340, ROW_CTL_MOUSE,
     ROW_CTL_RESET = 390,
     /* System */
@@ -48,7 +49,10 @@ enum RowId : int {
     ROW_SYS_CARD1_RESTORE = 410, ROW_SYS_CARD1_FORMAT, ROW_SYS_CARD2_RESTORE, ROW_SYS_CARD2_FORMAT,
     ROW_SYS_MENU_SIZE = 420, ROW_SYS_TEXT_SIZE, ROW_SYS_CONTRAST, ROW_SYS_CALM,
     ROW_SYS_FPS = 430, ROW_SYS_FAST_LOADING, ROW_SYS_FOCUS_PAUSE, ROW_SYS_SWITCH_KEY,
-    ROW_SYS_RESET_PAGE = 490, ROW_SYS_RESET_ALL, ROW_SYS_RESTART, ROW_SYS_RESUME, ROW_SYS_QUIT
+    ROW_SYS_RESET_PAGE = 490, ROW_SYS_RESET_ALL, ROW_SYS_RESTART, ROW_SYS_RESUME, ROW_SYS_QUIT,
+    /* Cheats */
+    ROW_CHT_COSTUMES = 500, ROW_CHT_CHARACTERS, ROW_CHT_AI_KILLS,
+    ROW_CHT_RESET = 590
 };
 
 enum class Phase : unsigned char { Closed, Opening, Open, Closing };
@@ -115,6 +119,7 @@ struct Note { std::string text; Tone tone = Tone::Plain; double since = 0, until
 struct Seat { std::string name, device; bool shown = false, connected = false, keyboard = false, lost = false; };
 struct Binding {
     int button = 0; std::string name;            /* TkPs1Button, "Cross" */
+    std::string action;                          /* what it does in a fight as the game is laid out now, "Kick 1"; "" : not known or nothing */
     Prompt game, pad, key;                       /* the game's own button, what the player set for it */
     std::string pad_name, key_name;              /* in words; "" : nothing set */
     bool pad_changed = false, key_changed = false, pad_twice = false, key_twice = false;    /* twice: another button has it too */

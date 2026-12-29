@@ -219,6 +219,10 @@ static bool tk_menu_program_active(void) {
     return g_rt.active_resident != TK_IMG_MAIN_GAME && !tk_match_active();      /* a match stands on the host's progress and the room's options */
 }
 
+bool tk_runtime_hooks_fight_program_active(void) {
+    return g_rt.active_resident == TK_IMG_MAIN_GAME;
+}
+
 static void tk_runtime_bind_pc_save_guest_io(void) {
 #if defined(THRILL_KILL_TESTING)
     static const TkPcSaveGuestIo k_test_guest_io = {

@@ -103,6 +103,8 @@ REQUIRED_TITLE_HOOK_ANCHORS: Dict[str, str] = {
     "tk_presentation_provider.cpp": "tk_presentation_provider_activate",
     "tk_menu_provider.cpp": "tk_menu_provider_register",
     "tk_remaster_plugin.cpp": "tk_remaster_plugin_init",
+    "tk_cheats_unlock.c": "tk_cheats_unlock_init",
+    "tk_cheats_ai.c": "tk_cheats_ai_init",
     "tk_effects_live.cpp": "tk_effects_live_on_flip",
     "tk_fast_load.cpp": "tk_fast_load_init",
     "tk_front_live.cpp": "tk_front_wanted",

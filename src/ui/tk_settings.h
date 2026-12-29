@@ -63,9 +63,10 @@ typedef enum TkSettingPage {
     TK_PAGE_AUDIO = 1,
     TK_PAGE_CONTROLS = 2,
     TK_PAGE_SYSTEM = 3,
-    TK_PAGE_COUNT = 4,
+    TK_PAGE_CHEATS = 4,             /* behind the others: remembered page numbers stay what they were */
+    TK_PAGE_COUNT = 5,
 
-    /* Backward-compatible page aliases (consolidated from 7 pages -> 4). */
+    /* Backward-compatible page aliases (consolidated from 7 pages). */
     TK_PAGE_DISPLAY = TK_PAGE_VIDEO,
     TK_PAGE_MOTION = TK_PAGE_VIDEO,
     TK_PAGE_GRAPHICS = TK_PAGE_VIDEO,
@@ -342,6 +343,7 @@ typedef struct TkControlsSettings {
     TkSeatConfig seats[TK_SETTINGS_MAX_SEATS];
     TkPromptSet prompt_set;         /* Xbox (default) / Auto / PS / Nintendo / Keyboard */
     bool mouse_ui_nav;              /* Default true; file field "menu_mouse" (the old field held the old default) */
+    int32_t layouts_told;           /* the button layouts of the game the players know of (tk_pad_layout.h); no row */
 } TkControlsSettings;
 
 typedef struct TkInterfaceSettings {
@@ -353,7 +355,7 @@ typedef struct TkInterfaceSettings {
     bool reduce_camera_shake;
     bool subtitles;
     bool pause_on_focus_loss;
-    char menu_focus[TK_SETTINGS_BINDING_MAX]; /* where the menu was left: "page:row,row,row,row" */
+    char menu_focus[TK_SETTINGS_BINDING_MAX]; /* where the menu was left: "page:row,row,row,row,row" (four rows before 1.01) */
 } TkInterfaceSettings;
 
 typedef struct TkSystemSettings {
@@ -366,6 +368,13 @@ typedef struct TkSystemSettings {
     bool auto_save;                 /* Default true: auto-save on match/options/quit */
     int32_t active_save_slot;       /* 1..3 (default 1) */
 } TkSystemSettings;
+
+/* What the switches do: src/title/tk_cheats.h. All off by default. */
+typedef struct TkCheatSettings {
+    bool unlock_costumes;
+    bool unlock_characters;
+    bool ai_thrill_kills;
+} TkCheatSettings;
 
 typedef struct TkOnlineSettings {
     char player_name[TK_SETTINGS_BINDING_MAX]; /* What the others see; "" until MULTIPLAYER is opened */
@@ -383,6 +392,7 @@ typedef struct TkSettings {
     TkInterfaceSettings ui;
     TkSystemSettings system;
     TkOnlineSettings online;
+    TkCheatSettings cheats;
 } TkSettings;
 
 /* ---- Setting metadata descriptors ---- */

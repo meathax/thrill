@@ -25,7 +25,7 @@ struct PsxMenuHost;
  *  - Registers via psx_menu_set_provider() BEFORE recomp_overlay_setup()
  *    so g_menu_host.default_selection == 0 and single-disc OpenGL attaches
  *    cleanly while preserving software fallback when GL fails.
- *  - Keeps the rows, the input and the settings of PC SETTINGS on 4 pages and hands
+ *  - Keeps the rows, the input and the settings of PC SETTINGS on 5 pages and hands
  *    them as plain data (tk_menu_view.h) to whatever draws them; until a drawing of
  *    its own is registered there, the ImGui one in this file does:
  *      1. Video    (Original / Remaster, effects quality; picture, detail, lighting,
@@ -146,6 +146,7 @@ typedef struct TkMenuRowInfo {
 /* Optional callbacks connecting the UI provider to title runtime subsystems
  * (TkInputRouter, TkAudioMixer, TkPresentScheduler, TkMemcardSlot, CD/MC busy
  * probes, and host importer actions) without creating header/ODR coupling. */
+struct TkPadLayout;
 typedef struct TkMenuRuntimeHooks {
     void *user_data;
 
@@ -219,6 +220,11 @@ typedef struct TkMenuRuntimeHooks {
     /* An ordinary key went down while this menu was closed, bound to something or not (an SDL
      * scancode): the prompts of the game's pages change to keys. Main thread, no lock held. */
     void (*on_key_used)(void *user_data, int32_t scancode);
+
+    /* The game's own button layout of a player (tk_pad_layout.h: get, set, tick). NULL: the page says nothing of it. */
+    bool (*get_pad_layout)(void *user_data, uint32_t seat_index, struct TkPadLayout *out);
+    bool (*set_pad_layout)(void *user_data, uint32_t seat_index, int kind);
+    bool (*pad_layout_news)(void *user_data, int32_t *told, char *out, size_t cap);
 } TkMenuRuntimeHooks;
 
 /* Returns Thrill Kill's singleton PsxMenuProvider (ABI v2). */

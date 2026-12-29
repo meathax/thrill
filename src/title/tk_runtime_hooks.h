@@ -186,6 +186,9 @@ bool tk_runtime_hooks_init(void);
 void tk_runtime_hooks_reset(void);
 bool tk_runtime_hooks_install_overrides(void);
 
+/* GAME.EXE runs; false: the menu program, or neither has started yet. */
+bool tk_runtime_hooks_fight_program_active(void);
+
 /* 4-byte overlay ID (0x04..0x0F) <-> TkProgramId mapping */
 TkProgramId tk_runtime_hooks_program_from_overlay_id(uint32_t overlay_id_word);
 
