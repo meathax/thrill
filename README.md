@@ -2,7 +2,7 @@
 
 > [Visit my Patreon](https://www.patreon.com/cw/Meathax) for updates on my projects! Your support keeps these ports coming!
 >
-> [Join the Sloppy Goblins](https://discord.gg/aeMXqasU5) discord for updates and news!
+> [Join the Sloppy Goblins](https://discord.gg/hyw5zF6R8) discord for updates and news!
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
