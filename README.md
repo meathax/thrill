@@ -1,4 +1,4 @@
-# Thrill Kill Remastered
+# Thrill Kill Remaster
 
 > [Visit my Patreon](https://www.patreon.com/cw/Meathax) for updates on my projects! Your support keeps these ports coming!
 >
@@ -114,7 +114,7 @@ For noncommercial use only. The original game, its art and audio belong to their
 
 ## My other PC Recompilation projects
 
-- **Smash T.V. Enhanced PC Recompilation** — https://github.com/meathax/smashport
-- **Sin & Punishment: Star Successor PC Recompiled** — https://github.com/meathax/sinandpun
+- **Smash T.V. Remaster** — https://github.com/meathax/smashport
+- **Sin & Punishment Remaster** — https://github.com/meathax/sinandpun
 - **In the Hunt Enhanced PC Recompilation** — https://github.com/meathax/inthehunt
-- **Gauntlet: Dark Legacy - Enhanced, Native PC Recompilation** — https://github.com/meathax/gauntletdarkleg
+- **Gauntlet: Dark Legacy Remaster** — https://github.com/meathax/gauntletdarkleg
