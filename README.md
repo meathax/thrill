@@ -115,6 +115,6 @@ For noncommercial use only. The original game, its art and audio belong to their
 ## My other PC Recompilation projects
 
 - **Smash T.V. Remaster** — https://github.com/meathax/smashport
-- **Sin & Punishment Remaster** — https://github.com/meathax/sinandpun
-- **In the Hunt Enhanced PC Recompilation** — https://github.com/meathax/inthehunt
+- **Sin & Punishment Star Successor Remaster** — https://github.com/meathax/sinandpun
+- **In the Hunt Remaster** — https://github.com/meathax/inthehunt
 - **Gauntlet: Dark Legacy Remaster** — https://github.com/meathax/gauntletdarkleg
