@@ -349,5 +349,5 @@
   "saves": ["{data}/saves", "{data}/profiles/default/cards"],
   "folders": {"game": [{"path": "{data}/imports"}], "saves": [{"path": "{data}/saves"}], "logs": [{"path": "{data}/logs"}]},
   "actions": [{"id": "saves", "label": "Open Saves Folder", "open": "saves"}, {"id": "logs", "label": "Open Logs Folder", "open": "logs"}],
-  "system": {"minimum": {"storage": "About 2 GB"}}
+  "system": {"minimum": {"storage": "About 3 GB"}}
 }

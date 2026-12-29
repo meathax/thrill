@@ -8,7 +8,7 @@ For : Thrill Kill (USA, full uncensored version, SLUS-00752)
 This package contains no game data. You need:
   - your own disc image of the USA uncensored version, SLUS-00752
     (a .cue with its .bin files, or a .chd)
-  - about 2 GB of free disk space
+  - about 3 GB of free disk space
   - a folder you may write to with a short path, for example C:\Games\ThrillKill
 
 Double-click `ThrillKill.exe` and choose the disc image, or drop the .cue or

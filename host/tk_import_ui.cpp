@@ -349,7 +349,10 @@ HostUiResult HostImportUi::run(const HostUiLaunchOptions& options) {
                     if (opts_.logger) opts_.logger->log("WARN", "host", "Rebuild failed, starting the installed game: " + progress_.error_message);
                     launch(*options.keep_playing);
                 } else {
-                    notice_ = progress_.error_message.empty() ? "The import did not finish." : progress_.error_message;
+                    // What the check found goes to the log; a player needs to know which disc to bring.
+                    if (progress_.error_message.find("Wrong Thrill Kill revision") != std::string::npos)
+                        notice_ = "This is another version of Thrill Kill. Please choose the full uncensored USA version of 13 October 1998 (SLUS-00752).";
+                    else notice_ = progress_.error_message.empty() ? "The import did not finish." : progress_.error_message;
                 }
             }
         }

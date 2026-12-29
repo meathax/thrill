@@ -172,7 +172,7 @@ struct Renderer {
     int state = 0;                           /* 0 new, 1 ready, 2 shaders on their way, -1 failed here */
     tkgl::ShaderQueue queue;
     GLuint vao = 0, fbo = 0, fbo_g = 0; bool whole_fbo = false;      /* whole_fbo: the driver has said that the surfaces of this size can be drawn to */
-    Prog prep, mesh, find, mend, gore, shine, spray, down, probe, gather, lamps, bounce, mirror, temporal, atrous, air, coarse, shade, taa, feed, after, glow_dn, glow_up, meter, tiles, film, layer, inner;
+    Prog prep, mesh, deep, front, find, mend, gore, shine, spray, down, probe, gather, lamps, bounce, mirror, temporal, atrous, air, coarse, shade, taa, feed, after, glow_dn, glow_up, meter, tiles, film, layer, inner;
     Tex whole, scene, seen, lens, busy[2];      /* what the console drew: its depth at the window's size, picture and depth at the world's */
     Tex g_n, g_a, g_m, g_v, g_z, g_g, g_d, far_, lit, todo, t0[2], t1, t2, raw[4], hist[2][5], tmp[2][4], mist[2], hdr, steady[2], glow[kGlow], glow_b[kGlow], expo;
     GLuint talb = 0, tmat = 0, white = 0;
@@ -455,6 +455,8 @@ bool start(Renderer &r, PsxTitleGoreProc proc) {
 #define X(n) text(#n, n)
     const std::string c = X(k_common), l = c + X(k_lights), t = l + X(k_trace) + X(k_probe), burn = t + X(k_flame), rite = X(k_rite);
     bool ok = program(r, r.mesh, "surfaces", {{VS, c + X(k_mesh_vs)}, {FS, c + X(k_gbuf_fs)}});
+    ok = ok && program(r, r.deep, "surfaces", {{VS, c + X(k_mesh_vs)}, {FS, c + "#define DEEP\n" + X(k_gbuf_fs)}});
+    ok = ok && program(r, r.front, "surfaces", {{VS, c + X(k_mesh_vs)}, {FS, c + "#define SEEN\n" + X(k_gbuf_fs)}});
     ok = ok && program(r, r.find, "gaps", {{CS, c + X(k_find_cs)}}) && program(r, r.mend, "props", {{CS, c + X(k_mend_cs)}});
     ok = ok && program(r, r.gore, "gore", {{CS, c + X(k_gore_cs)}}) && program(r, r.shine, "shine", {{VS, X(k_full_vs)}, {FS, c + X(k_shine_fs)}}) && program(r, r.spray, "spray", {{VS, X(k_full_vs)}, {FS, burn + rite + X(k_motes) + X(k_spray_fs)}});
     ok = ok && program(r, r.prep, "picture", {{VS, X(k_full_vs)}, {FS, c + X(k_prep_fs)}}) && program(r, r.inner, "picture", {{VS, X(k_full_vs)}, {FS, c + X(k_inner_fs)}});
@@ -1493,7 +1495,12 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
             g.DrawArrays(4, q.first, q.count);
         }
     };
-    if (!r.arena_shape.runs.empty()) surface(r.mesh, r.arena_shape, false);
+    if (!r.arena_shape.runs.empty() && !r.fx.id) surface(r.mesh, r.arena_shape, false);      /* counts the light in front of every wall, hidden ones too */
+    else if (!r.arena_shape.runs.empty()) {      /* first what stands in front, then only that in full: half of the set lies behind the other half */
+        g.ColorMask(0, 0, 0, 0); surface(r.deep, r.arena_shape, false);
+        g.ColorMask(1, 1, 1, 1); g.DepthMask(0); g.DepthFunc(0x0202); surface(r.front, r.arena_shape, false);
+        g.DepthMask(1); g.DepthFunc(0x0203);
+    }
     stamp(r, "fighters");
     for (const Body &b : r.body_) if (b.drawn && !b.shape.runs.empty()) surface(r.mesh, b.shape, true, r.rite.rim > 0 && &b == &r.body_[r.rite.slot] ? .06f : 0.f);      /* as the disc has them */
     g.MemoryBarrier(0x200); g.BindBuffer(0x8F36, r.b_flash); g.BindBuffer(0x8F37, r.notes.mem ? r.notes.buf : r.b_told[r.told_at]);
@@ -1916,7 +1923,7 @@ extern "C" void psx_title_light_release(int lost) {
         for (int i = 0; i < kGlow; ++i) { t.push_back(&r.glow[i]); t.push_back(&r.glow_b[i]); }
         for (Tex *q : t) if (q->id) g.DeleteTextures(1, &q->id);
         for (const GLuint q : {r.talb, r.tmat, r.grain, r.gas, r.drift, r.edge.tex}) if (q) g.DeleteTextures(1, &q);
-        for (Prog *p : {&r.probe, &r.prep, &r.mesh, &r.find, &r.mend, &r.gore, &r.shine, &r.spray, &r.down, &r.gather, &r.lamps, &r.bounce, &r.mirror, &r.temporal, &r.atrous, &r.air, &r.coarse, &r.shade, &r.taa, &r.feed, &r.after, &r.glow_dn, &r.glow_up, &r.meter, &r.tiles, &r.film, &r.layer, &r.inner, &r.fx}) if (p->id) g.DeleteProgram(p->id);
+        for (Prog *p : {&r.probe, &r.prep, &r.mesh, &r.deep, &r.front, &r.find, &r.mend, &r.gore, &r.shine, &r.spray, &r.down, &r.gather, &r.lamps, &r.bounce, &r.mirror, &r.temporal, &r.atrous, &r.air, &r.coarse, &r.shade, &r.taa, &r.feed, &r.after, &r.glow_dn, &r.glow_up, &r.meter, &r.tiles, &r.film, &r.layer, &r.inner, &r.fx}) if (p->id) g.DeleteProgram(p->id);
         for (void *q : {r.ferry.done[0], r.ferry.done[1], r.ferry.done[2], r.told[0], r.told[1], r.told[2]}) if (q) g.DeleteSync(q);
         for (const GLuint b : {r.ferry.buf, r.notes.buf, r.b_fx, r.b_flash, r.b_told[0], r.b_told[1], r.b_told[2], r.b_probe, r.b_node, r.b_tri, r.b_uv, r.b_light, r.arena_shape.vbo_s, r.arena_shape.vbo_d}) if (b) g.DeleteBuffers(1, &b);
         for (Body &b : r.body_) { for (const GLuint q : {b.shape.vbo_s, b.shape.vbo_d}) if (q) g.DeleteBuffers(1, &q); if (b.shape.vao) g.DeleteVertexArrays(1, &b.shape.vao); }

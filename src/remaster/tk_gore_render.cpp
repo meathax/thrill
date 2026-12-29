@@ -114,6 +114,7 @@ struct Grid {
         g.DrawElementsInstancedBaseVertex(4, nx * rows * 6, 0x1403, (const void *)offset, count, 0);
     }
 };
+constexpr int kWhere = 256;              /* see where()                       */
 struct Renderer {
     GLuint ibo_grid = 0;
     Grid cord{14, (kRopeNodes - 1) * 4}, sheet{144, 44}, jet{9, 200};
@@ -126,7 +127,9 @@ struct Renderer {
     GLuint p_prop = 0, p_rope = 0, p_sheet = 0, p_bead = 0, p_zall = 0, p_show = 0, p_base = 0;
     GLuint p_stamp = 0, p_arena = 0, p_skin = 0, p_fluid = 0, p_liquid = 0, p_mist = 0, p_comp = 0, p_copy = 0, p_za = 0, p_zs = 0, p_zfix = 0, p_fill = 0, p_tint = 0, p_over = 0, p_later = 0, c_emit = 0, c_step = 0, c_pbf = 0;
     Target atlas, film, surf_n, surf_m, fluid, mist, out, mat, zown, zmix, flesh, solid, moved, zbuf, zall, show, base, fluid_n;
-    GLuint film_pbo = 0;
+    GLuint film_pbo = 0, where_pbo = 0, t_where = 0;
+    std::vector<uint8_t> where;          /* see where()                       */
+    bool where_new = false;
     size_t film_bytes = 0;
     std::vector<float> film_upload;
     Frame mid;
@@ -348,11 +351,15 @@ bool init(Renderer &r, PsxTitleGoreProc proc) {
     g.GenFramebuffers(1, &r.fill_fbo);
     g.GenVertexArrays(1, &r.vao); g.GenVertexArrays(1, &r.vao_prop); g.GenVertexArrays(1, &r.vao_none);
     g.GenBuffers(1, &r.vbo_prop); g.GenBuffers(1, &r.ibo_prop); g.GenBuffers(1, &r.vbo_chunk);
-    g.GenBuffers(1, &r.film_pbo);
+    g.GenBuffers(1, &r.film_pbo); g.GenBuffers(1, &r.where_pbo);
     (void)prop_pack();                       /* starts reading */
     g.GenTextures(1, &r.t_nodes);
     g.BindTexture(TEX2D, r.t_nodes);
     g.TexImage2D(TEX2D, 0, 0x8814, kRopeTexels, kMaxRopes, 0, RGBA, F32, nullptr);
+    for (const GLenum k : {0x2801u, 0x2800u}) g.TexParameteri(TEX2D, k, 0x2600);
+    r.where.assign((size_t)kWhere * kWhere * 4, 0); r.where_new = true;
+    g.GenTextures(1, &r.t_where); g.BindTexture(TEX2D, r.t_where);
+    g.TexImage2D(TEX2D, 0, RGBA8, kWhere, kWhere, 0, RGBA, U8, nullptr);
     for (const GLenum k : {0x2801u, 0x2800u}) g.TexParameteri(TEX2D, k, 0x2600);
     GLuint b[4 + kSlots];
     g.GenBuffers(4 + kSlots, b);
@@ -450,9 +457,52 @@ void feed_pack(Renderer &r) {
     r.pack_ready = true;
 }
 
+/* Where on the set there may be blood, 256 by 256: red for the atlas as far as a spot of it is looked up from beside it, green as
+ * far as a drop runs down a wall (runs() in k_arena_fs looks .33 m up), blue for the film, four cells to a texel. The shader leaves
+ * the rest alone. It only grows until the maps are cleared, so it may say yes too often, never no. */
+void where(Renderer &r, int channel, float x0, float y0, float x1, float y1) {
+    const auto at = [](float v) { return (int)std::max(0.f, std::min((float)(kWhere - 1), std::floor(v))); };
+    for (int y = at(y0); y <= at(y1); ++y) for (int x = at(x0); x <= at(x1); ++x) {
+        uint8_t &q = r.where[(size_t)(y * kWhere + x) * 4 + (size_t)channel];
+        if (!q) { q = 255; r.where_new = true; }
+    }
+}
+void where_stamps(Renderer &r, int size) {
+    const float to = (float)kWhere / (float)size, px = (float)size / (float)Capacity().arena_atlas;
+    const float near_ = 10.f * px, run = (.36f * std::max(1.f, r.arena ? r.arena->atlas_scale : 1.f) + 10.f) * px;
+    for (const Stamp &s : r.stamps) {
+        const float ex = s.kind < 1.5f ? (s.stretch + 3.6f) / s.stretch : 1.75f, ey = s.kind < 1.5f ? 3.4f : 1.75f;      /* as k_stamp_vs */
+        const float hx = std::fabs(s.ux) * ex + std::fabs(s.vx) * ey, hy = std::fabs(s.uy) * ex + std::fabs(s.vy) * ey;
+        const float x0 = std::max(s.cx - hx, s.clip[0]), y0 = std::max(s.cy - hy, s.clip[1]), x1 = std::min(s.cx + hx, s.clip[2]), y1 = std::min(s.cy + hy, s.clip[3]);
+        if (x0 > x1 || y0 > y1) continue;
+        where(r, 0, (x0 - near_) * to, (y0 - near_) * to, (x1 + near_) * to, (y1 + near_) * to);
+        where(r, 1, (x0 - run) * to, (y0 - run) * to, (x1 + run) * to, (y1 + run) * to);
+    }
+}
+void where_film(Renderer &r, const FilmPatch &p) {
+    for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; x += 4) {
+        const float *v = &p.rg[(size_t)(y * p.w + x) * 2];
+        bool any = false;
+        for (int k = 0; k < std::min(4, p.w - x) * 2; ++k) any |= v[k] != 0;
+        if (any) where(r, 2, (float)(p.x + x - 7) * .25f, (float)(p.y + y - 7) * .25f, (float)(p.x + x + 11) * .25f, (float)(p.y + y + 8) * .25f);
+    }
+}
+void where_send(Renderer &r) {
+    if (!r.where_new) return;
+    Gl &g = r.gl;
+    r.where_new = false;
+    g.ActiveTexture(0x84C0); g.BindTexture(TEX2D, r.t_where);
+    g.PixelStorei(0x0CF5, 4);
+    g.BindBuffer(0x88EC, r.where_pbo);
+    g.BufferData(0x88EC, (ptrdiff_t)r.where.size(), r.where.data(), 0x88E0);
+    g.TexSubImage2D(TEX2D, 0, 0, 0, kWhere, kWhere, RGBA, U8, nullptr);
+    g.BindBuffer(0x88EC, 0);
+}
+
 /* when: on a body, the moment the marks came (moment()); the newest stays. */
 void draw_stamps(Renderer &r, GLuint fbo, int size, float when = 0) {
     if (r.stamps.empty()) return;
+    if (fbo == r.atlas.fbo) where_stamps(r, size);
     Gl &g = r.gl;
     g.BindFramebuffer(FBO, fbo);
     g.Viewport(0, 0, size, size);
@@ -600,6 +650,7 @@ void upload_film(Renderer &r, const Frame &f) {
     size_t offset = 0;
     for (const FilmPatch &p : f.film) {
         const bool moving = !p.velocity.empty();
+        where_film(r, p);
         g.TexSubImage2D(TEX2D, 0, p.x, p.y, p.w, p.h, moving ? RGBA : 0x8227, F32, (const void *)offset);
         offset += p.rg.size() * sizeof(float) * (moving ? 2 : 1);
     }
@@ -667,6 +718,7 @@ void upload(Renderer &r, const Frame &f) {
     r.block = block;
     if (replay || rebuild_marks) {
         r.epoch = f.epoch; r.marks = 0; r.runs.clear();
+        std::fill(r.where.begin(), r.where.end(), (uint8_t)0); r.where_new = true;
         g.BindFramebuffer(FBO, r.atlas.fbo); g.ClearBufferfv(COLORBUF, 0, zero);
         const float empty_film[4] = {0, 0, 0, 1};
         g.BindFramebuffer(FBO, r.film.fbo); g.ClearBufferfv(COLORBUF, 0, empty_film);
@@ -1181,8 +1233,9 @@ bool draw(Renderer &r, const PsxTitleGoreDraw &d, const Frame &f) {
         if (n) { mid = mid * (1.f / (float)n); burning = true; r.layers.fire[0] = mid.x; r.layers.fire[1] = mid.y; r.layers.fire[2] = mid.z; r.layers.fire[3] = v.burn; }
     }
     if (marked && f.arena && r.arena_verts) {
+        where_send(r);
         use(r, c, r.p_arena);
-        bind(r, r.p_arena, "u_atlas", 3, TEX2D, r.atlas.tex); bind(r, r.p_arena, "u_film", 4, TEX2D, r.film.tex);
+        bind(r, r.p_arena, "u_where", 5, TEX2D, r.t_where); bind(r, r.p_arena, "u_atlas", 3, TEX2D, r.atlas.tex); bind(r, r.p_arena, "u_film", 4, TEX2D, r.film.tex);
         g.Uniform1f(loc(r, r.p_arena, "u_flow_time"), ((float)f.tick - 1.f + alpha) * kTickSec);
         g.Uniform1f(loc(r, r.p_arena, "u_size"), (float)Capacity().arena_atlas); g.Uniform1f(loc(r, r.p_arena, "u_perm"), std::max(1.f, r.arena->atlas_scale));
         arena_draw(r, f, r.p_arena, r.vbo_arena, r.arena_verts);
@@ -1448,12 +1501,12 @@ extern "C" void psx_title_gore_release(int lost) {
     if (!lost && r.gl.GetQueryObjectui64v) {     /* also after a failure: what was made is still ours */
         Gl &g = r.gl;
         for (Target *t : {&r.atlas, &r.film, &r.surf_n, &r.surf_m, &r.fluid, &r.mist, &r.out, &r.mat, &r.zown, &r.zmix, &r.flesh, &r.solid, &r.moved, &r.zbuf, &r.zall, &r.show, &r.base, &r.fluid_n}) if (t->tex) { g.DeleteTextures(1, &t->tex); if (t->fbo) g.DeleteFramebuffers(1, &t->fbo); }
-        for (const GLuint t : {r.t_colour, r.t_detail, r.t_nodes}) if (t) g.DeleteTextures(1, &t);
+        for (const GLuint t : {r.t_colour, r.t_detail, r.t_nodes, r.t_where}) if (t) g.DeleteTextures(1, &t);
         g.DeleteVertexArrays(1, &r.vao_prop); g.DeleteVertexArrays(1, &r.vao_none);
         g.DeleteTextures(1, &r.coat); g.DeleteFramebuffers(1, &r.coat_fbo); g.DeleteFramebuffers(1, &r.fill_fbo); g.DeleteQueries(32, r.query[0]); g.DeleteVertexArrays(1, &r.vao);
         for (const GLuint b : {r.vbo_stamp, r.vbo_arena, r.vbo_splat, r.vbo_mist, r.fine, r.planes, r.dense, r.dense_q, r.dense_l, r.vbo_prop, r.ibo_prop, r.vbo_chunk, r.ibo_grid}) g.DeleteBuffers(1, &b);
         g.DeleteBuffers(kSlots, r.vbo_skin);
-        g.DeleteBuffers(1, &r.film_pbo);
+        g.DeleteBuffers(1, &r.film_pbo); g.DeleteBuffers(1, &r.where_pbo);
         for (const GLuint p : {r.p_stamp, r.p_arena, r.p_skin, r.p_liquid, r.p_fluid, r.p_mist, r.p_comp, r.p_copy, r.p_za, r.p_zs, r.p_zfix, r.p_fill, r.p_tint, r.p_over, r.p_later, r.p_prop, r.p_rope, r.p_sheet, r.p_bead, r.p_zall, r.p_show, r.p_base, r.c_emit, r.c_step, r.c_pbf}) if (p) g.DeleteProgram(p);
     }
     r = Renderer{};

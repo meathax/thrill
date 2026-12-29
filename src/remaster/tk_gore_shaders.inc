@@ -148,7 +148,7 @@ void main(){ gl_Position=u_vp*vec4(a_p,1); v_w=a_p; v_n=a_n; v_uv=a_uv; v_f=a_f;
 static const char k_arena_fs[] = R"(#version 330 core
 in vec3 v_w; in vec3 v_n; in vec2 v_uv; in vec2 v_f; flat in float v_m; in float v_z;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3; layout(location=4) out vec4 o4;
-uniform sampler2D u_atlas,u_film,u_depth; uniform vec2 u_org; uniform float u_size,u_perm,u_flow_time;
+uniform sampler2D u_atlas,u_film,u_depth,u_where; uniform vec2 u_org; uniform float u_size,u_perm,u_flow_time;
 %NOISE%
 /* Spatter finer than any atlas: as many drops of three sizes as the field asks
  * for, each drawn along the way it flew. m, px: metres. xy slope, z millimetres. */
@@ -188,6 +188,10 @@ void main(){
   if(sz<=.001||abs(sz-v_z)>.035+.022*v_z) discard;          /* the game drew something else here */
   bool rough=v_m>.5&&v_m<1.5, soak=v_m>3.5&&v_m<4.5, bars=v_m>2.5&&v_m<3.5; vec2 wp=abs(v_n.y)>.6?v_w.xz:abs(v_n.x)>.6?v_w.zy:v_w.xy;
   vec2 m2=v_uv/u_perm, mx=dFdx(m2), my=dFdy(m2); float px=max(length(mx),length(my))*.75, md=mx.x*my.y-mx.y*my.x; md=abs(md)>1e-12?md:1e-12;
+  vec3 dx=dFdx(v_w),dy=dFdy(v_w); vec2 ux=dFdx(v_uv),uy=dFdy(v_uv); bool falls=abs(v_n.y)<.35&&!bars&&px<.006;
+  float nz=(fbm(wp*13.0+13.0)*.64+vnoise(wp*57.0+29.0)*.29+vnoise(wp*240.0)*.07-.24)/.50, soft=.05+px*22.0;
+  /* Most of the set is clean, and all below would only find that out: u_where knows (where() in tk_gore_render.cpp). Nearer than px .01 no blood gives no mark, but for the grain of `torn`. */
+  bool plain=px<=.01&&-.04-nz<=-soft; if(plain){ vec2 c=texelFetch(u_where,ivec2(v_uv/u_size*256.0),0).rg; if((falls?c.g:c.r)==0.0&&(v_f.x<0.0||texelFetch(u_where,ivec2(v_f*.25),0).b==0.0)) discard; }
   /* finer than the atlas: rough ground frays every rim, on smooth ground the liquid pulls it round */
   vec2 fray=((vec2(vnoise(wp*70.0),vnoise(wp*70.0+19.0))-.5)*.0050+(vec2(vnoise(wp*230.0+7.0),vnoise(wp*230.0+31.0))-.5)*.0030)*(rough?.60:soak?1.2:.38);
   float n=float(textureSize(u_atlas,0).x), tx=u_size/(u_perm*n); vec2 auv=(v_uv+fray*u_perm)/u_size, e=vec2(1.5/n,0); vec4 a=texture(u_atlas,auv);
@@ -204,7 +208,7 @@ void main(){
   float pit=fbm(wp*8.0+41.0)*.42+fbm(wp*34.0+11.0)*.36+vnoise(wp*170.0+5.0)*.22; mark*=mix(smoothstep(.40,.56,pit)*1.5+.05,1.0,smoothstep(.12,.55,h));
   vec4 fine=vec4(0); if(a.a>.012){ vec2 way=a.gb/a.a*2.0-1.0; float q=length(way); fine=spatter(m2,a.a*1.25*(.35+1.3*vnoise(wp*19.0+3.0)*(.4+1.2*vnoise(wp*57.0+21.0))),q>.05?way/q:vec2(1,0),1.0+2.4*smoothstep(.35,.95,q),px); }
   /* No haze: a film too thin to hold together tears into patches as thick as blood stands, their share is what the haze would have been. */
-  float veil=max(mark*(1.0-smoothstep(.09,.16,mark)),fine.w), nz=(fbm(wp*13.0+13.0)*.64+vnoise(wp*57.0+29.0)*.29+vnoise(wp*240.0)*.07-.24)/.50, soft=.05+px*22.0, torn=smoothstep(-soft,soft,veil/.080-.04-nz);
+  float veil=max(mark*(1.0-smoothstep(.09,.16,mark)),fine.w), torn=smoothstep(-soft,soft,veil/.080-.04-nz);
   mark=max(mark*smoothstep(.09,.16,mark),torn*max(veil,.085)*(1.0-.35*smoothstep(.0,.5,nz)));
   /* A puddle: a sharp shore, a round lip as high as the liquid holds together, flat behind it. shore: metres from it, up: towards the deep */
   float mm=f.r*.625+f.g*.30*smoothstep(.02,.10,f.r+f.g), plim=abs(v_n.y)<.6?(rough?.13:.10):rough?.085:.058, sx=dFdx(mm), sy=dFdy(mm); vec2 up=vec2(sx*my.y-sy*mx.y,sy*mx.x-sx*my.x)/md; float steep=length(up), pool=clamp((mm-plim)/max(steep*px*1.33,1e-4)+.5,0.0,1.0), shore=max(mm-plim,0.0)/max(steep,v_n.y>.8?.3:1.5), on=max(mark*(rough?.85:1.0),fine.z*(rough?.8:1.0)), soaked=v_n.y>.8?smoothstep(plim*.2,plim,mm)*(1.0-smoothstep(.002,.014,on)):0.0; up/=max(steep,1e-5);      /* soaked: too little to stand, k_gore_cs lets it run into joints and cracks */
@@ -212,9 +216,9 @@ void main(){
   if(v_n.y<=.8){ deep=min(.17+1.5*(mm-plim*.6),2.6)*(1.0-.86*exp(-shore/.0130)); if(abs(v_n.y)<.35&&pool>.01){ vec2 s=vec2(0); for(int i=0;i<2;i++){ vec2 q=wp+vec2(float(i)*.004,0); s[i]=.60*vnoise(vec2(q.x*31.0+1.6*vnoise(q*vec2(9.0,5.0)),q.y*2.3))+.40*vnoise(vec2(q.x*88.0,q.y*5.1+7.0)); } deep*=mix(.30,1.75,smoothstep(.28,.70,s.x)); rill=clamp((s.x-s.y)*2.2,-.7,.7)*pool; } }      /* down a wall it runs in rills, thin between them */
   float th=max(max(on,soaked*.036), pool*deep);
   if(bars) th*=mix(.35+.65*smoothstep(.38,.60,vnoise(wp*70.0)),1.0,pool);           /* on bare metal it beads: no stripes, not every grate has bars */
-  vec3 dx=dFdx(v_w),dy=dFdy(v_w); vec2 ux=dFdx(v_uv),uy=dFdy(v_uv); float det=ux.x*uy.y-ux.y*uy.x;
+  float det=ux.x*uy.y-ux.y*uy.x;
   vec3 T=normalize((dx*uy.y-dy*ux.y)*sign(det)+1e-6), B=normalize((dy*ux.x-dx*uy.x)*sign(det)+1e-6);
-  vec3 drip=vec3(0); vec2 X=vec2(0),Y=vec2(0); if(abs(v_n.y)<.35&&!bars&&px<.006){ bool ax=abs(v_n.x)>.6; X=ax?vec2(T.z,B.z):vec2(T.x,B.x); Y=vec2(T.y,B.y); drip=runs(vec2(ax?v_w.z:v_w.x,v_w.y),m2,X,Y,px); th=max(th,drip.z); }
+  vec3 drip=vec3(0); vec2 X=vec2(0),Y=vec2(0); if(falls){ bool ax=abs(v_n.x)>.6; X=ax?vec2(T.z,B.z):vec2(T.x,B.x); Y=vec2(T.y,B.y); drip=runs(vec2(ax?v_w.z:v_w.x,v_w.y),m2,X,Y,px); th=max(th,drip.z); }
   if(th<.004) discard;
   float wet=pool*mix(.30,1.0,smoothstep(.20,.60,fresh))*(soak?.45:1.0);
   wet=max(wet,max(cov*smoothstep(.03,.18,h)*.94,smoothstep(.08,.24,fine.z)*.80)*(soak?.30:rough?.90:1.0)*smoothstep(.12,.55,fresh));      /* thick blood stays wet */

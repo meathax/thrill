@@ -73,6 +73,11 @@ uint32_t tk_frame_over(void) {
     return g_promised.load();
 }
 uint32_t tk_frame_base(uint32_t flip) { return flip && flip == g_over.load() ? g_under.load() : flip; }
+void tk_frame_no_scene(uint32_t flip) {
+    if (!(flip = tk_frame_base(flip))) return;
+    std::lock_guard<std::mutex> l(tktag::Ring::mu());
+    for (tktag::Ring *r : tktag::Ring::all()) if (r->scene) r->back(flip, nullptr);
+}
 void tk_frame_on_kick(void) { const int p = g_next.exchange(-1); if (p >= 0) g_page[p].store(g_flight.load()); }
 uint32_t tk_frame_now(void) { return g_flight.load(); }
 uint32_t tk_frame_newest(void) { return g_flip.load(); }

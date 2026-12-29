@@ -11,7 +11,7 @@
 #include <string>
 
 namespace {
-struct Shared { std::mutex mu; tktag::Recent<tkfx::Frame> frames; };
+struct Shared { std::mutex mu; tktag::Recent<tkfx::Frame> frames{true}; };
 Shared &shared() { static Shared s; return s; }
 } // namespace
 namespace tkfx {

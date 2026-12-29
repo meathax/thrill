@@ -1985,7 +1985,7 @@ index b2634a0..13ede01 100644
      g_admit_stall_tag[0] = '\0';
  }
 diff --git a/src/session/rnet_session.c b/src/session/rnet_session.c
-index cc79dfc..c77c4f4 100644
+index cc79dfc..0e7a396 100644
 --- a/src/session/rnet_session.c
 +++ b/src/session/rnet_session.c
 @@ -118,9 +118,10 @@ struct RNetSession
@@ -2034,6 +2034,15 @@ index cc79dfc..c77c4f4 100644
      switch (pkt->type)
      {
      case RNET_PKT_HELLO:
+@@ -786,7 +794,7 @@ static void handle_decoded(RNetSession *s, const RNetDecodedPacket *pkt)
+         if (s->cfg.local_slot != 0 && pkt->local_slot == 0)
+         {
+             rnet_u8 hello_delay = pkt->delay;
+-            if (hello_delay >= 2 && hello_delay <= 20 && hello_delay != s->delay)
++            if (hello_delay >= 1 && hello_delay <= 20 && hello_delay != s->delay)
+             {
+                 if (s->phase != RNET_PHASE_RUNNING || s->sim_tick == 0)
+                 {
 @@ -834,9 +842,12 @@ static void handle_decoded(RNetSession *s, const RNetDecodedPacket *pkt)
          }
          break;
@@ -2079,7 +2088,7 @@ index cc79dfc..c77c4f4 100644
 -        if (pkt->effective_tick <= s->sim_tick || s->phase != RNET_PHASE_RUNNING)
 +        /* Seat 0 decides the delay; the range is the one it keeps to itself
 +         * (rnet_session_request_delay_change). */
-+        if (s->is_sim_authority || pkt->new_delay < 2u || pkt->new_delay > 20u ||
++        if (s->is_sim_authority || pkt->new_delay < 1u || pkt->new_delay > 20u ||
 +            s->phase != RNET_PHASE_RUNNING || pkt->effective_tick <= s->delay_pending_effective)
 +        {
 +            break;
@@ -2311,7 +2320,7 @@ index cc79dfc..c77c4f4 100644
  }
  
  static void emit_delay_sync(RNetSession *s, rnet_u8 new_delay, rnet_u32 effective_tick)
-@@ -3668,6 +3712,22 @@ static int liveness_seat_ok(const RNetSession *s, int slot)
+@@ -3668,6 +3712,23 @@ static int liveness_seat_ok(const RNetSession *s, int slot)
             slot != (int)s->cfg.local_slot;
  }
  
@@ -2329,12 +2338,13 @@ index cc79dfc..c77c4f4 100644
 +    s->cfg.occupied_mask &= ~(1u << slot);
 +    s->peer_gone_mask |= 1u << slot;
 +    s->peer_gone = 0;
++    rnet_transport_drop_seat(&s->transport, slot);
 +}
 +
  int rnet_session_peer_gone(const RNetSession *s, int slot)
  {
      if (!liveness_seat_ok(s, slot))
-@@ -3776,7 +3836,8 @@ int rnet_session_request_delay_change(RNetSession *s, rnet_u8 new_delay)
+@@ -3776,14 +3837,17 @@ int rnet_session_request_delay_change(RNetSession *s, rnet_u8 new_delay)
      rnet_u32 effective;
      rnet_u8 clamped;
  
@@ -2344,7 +2354,18 @@ index cc79dfc..c77c4f4 100644
      {
          return 0;
      }
-@@ -3802,6 +3863,10 @@ int rnet_session_request_delay_change(RNetSession *s, rnet_u8 new_delay)
+     clamped = new_delay;
+-    if (clamped < 2u)
++    /* One tick: enough for a local network, and for a longer line when the
++     * host of the session repairs wrong guesses by itself. */
++    if (clamped < 1u)
+     {
+-        clamped = 2u;
++        clamped = 1u;
+     }
+     if (clamped > 20u)
+     {
+@@ -3802,6 +3866,10 @@ int rnet_session_request_delay_change(RNetSession *s, rnet_u8 new_delay)
          emit_delay_sync(s, clamped, s->delay_pending_effective);
          return 1;
      }
@@ -2355,7 +2376,7 @@ index cc79dfc..c77c4f4 100644
      s->delay_pending = 1;
      s->delay_pending_value = clamped;
      s->delay_pending_effective = effective;
-@@ -4458,7 +4523,6 @@ void rnet_session_hard_resync(RNetSession *s)
+@@ -4458,7 +4526,6 @@ void rnet_session_hard_resync(RNetSession *s)
      s->desync_tick = 0;
      s->desync_local_hash = 0;
      s->desync_remote_hash = 0;
@@ -2363,7 +2384,7 @@ index cc79dfc..c77c4f4 100644
      for (i = 0; i < RNET_MAX_SLOTS; ++i)
          s->remote_contiguous_ack[i] = 0xffffffffu;
      memset(s->peer_ack_seen, 0, sizeof(s->peer_ack_seen));
-@@ -4479,6 +4543,8 @@ void rnet_session_hard_resync(RNetSession *s)
+@@ -4479,6 +4546,8 @@ void rnet_session_hard_resync(RNetSession *s)
      /* Keep suppress until prime_delay_inputs — avoids emitting an empty tip. */
      s->input_send_suppress = 1;
      s->delay_pending = 0;
@@ -2372,7 +2393,7 @@ index cc79dfc..c77c4f4 100644
  }
  
  void rnet_session_set_input_send_suppress(RNetSession *s, int suppress)
-@@ -4806,7 +4872,6 @@ void rnet_session_clear_remote_inputs(RNetSession *s)
+@@ -4806,7 +4875,6 @@ void rnet_session_clear_remote_inputs(RNetSession *s)
              continue;
          rnet_ring_clear(&s->remote_rings[i]);
      }
@@ -2381,7 +2402,7 @@ index cc79dfc..c77c4f4 100644
          s->remote_contiguous_ack[i] = 0xffffffffu;
      memset(s->peer_ack_seen, 0, sizeof(s->peer_ack_seen));
 diff --git a/src/transport/rnet_transport.c b/src/transport/rnet_transport.c
-index b5b0182..31a2e09 100644
+index b5b0182..6eaa08a 100644
 --- a/src/transport/rnet_transport.c
 +++ b/src/transport/rnet_transport.c
 @@ -1,11 +1,18 @@
@@ -2415,16 +2436,18 @@ index b5b0182..31a2e09 100644
      }
      t->mode = RNET_TRANSPORT_NONE;
      t->ice_send = NULL;
-@@ -40,6 +50,8 @@ void rnet_transport_shutdown(RNetTransport *t)
+@@ -39,7 +49,10 @@ void rnet_transport_shutdown(RNetTransport *t)
+     memset(t->hub_ice_ctx, 0, sizeof(t->hub_ice_ctx));
      t->hub_rr = 0;
      memset(t->hub_slot_known, 0, sizeof(t->hub_slot_known));
++    t->hub_dropped = 0;
      memset(t->hub_slot_addr, 0, sizeof(t->hub_slot_addr));
 +    memset(t->hub_slot_seen_ms, 0, sizeof(t->hub_slot_seen_ms));
 +    t->expect_set = 0;
      rnet_netsim_destroy(t->netsim);
      t->netsim = NULL;
      t->netsim_probed = 0;
-@@ -64,6 +76,12 @@ static int lan_bind_socket(RNetTransport *t, const char *bind_hostport)
+@@ -64,6 +77,12 @@ static int lan_bind_socket(RNetTransport *t, const char *bind_hostport)
      rnet_transport_shutdown(t);
      rnet_os_startup();
  
@@ -2437,7 +2460,7 @@ index b5b0182..31a2e09 100644
      if (rnet_os_parse_hostport(bind_hostport, host, sizeof(host), &port) != 0)
      {
          return -1;
-@@ -108,14 +126,12 @@ int rnet_transport_start_lan(RNetTransport *t, const char *bind_hostport, const
+@@ -108,14 +127,12 @@ int rnet_transport_start_lan(RNetTransport *t, const char *bind_hostport, const
      {
          if (rnet_os_parse_hostport(peer_hostport, host, sizeof(host), &port) != 0 || port == 0)
          {
@@ -2454,7 +2477,7 @@ index b5b0182..31a2e09 100644
              return -1;
          }
          t->peer_known = 1;
-@@ -174,6 +190,36 @@ int rnet_transport_start_lan_hub(RNetTransport *t, const char *bind_hostport)
+@@ -174,6 +191,36 @@ int rnet_transport_start_lan_hub(RNetTransport *t, const char *bind_hostport)
      return 0;
  }
  
@@ -2491,7 +2514,7 @@ index b5b0182..31a2e09 100644
  static int hub_packet_local_slot(const rnet_u8 *buf, int n, int *slot_out)
  {
      rnet_u16 pkt_type;
-@@ -192,37 +238,54 @@ static int hub_packet_local_slot(const rnet_u8 *buf, int n, int *slot_out)
+@@ -192,36 +239,57 @@ static int hub_packet_local_slot(const rnet_u8 *buf, int n, int *slot_out)
      return 1;
  }
  
@@ -2558,20 +2581,33 @@ index b5b0182..31a2e09 100644
 +    if (!hub_seat_may_say(slot, buf, n))
 +    {
 +        return 0;
-     }
++    }
 +    t->hub_slot_seen_ms[slot] = now;
++    if (t->hub_dropped & (1u << slot))
++    {
++        return 1;
+     }
  
      for (i = 0; i < RNET_MAX_SLOTS; ++i)
-     {
-@@ -236,6 +299,7 @@ static void hub_learn_and_forward(RNetTransport *t, const rnet_u8 *buf, int n, c
+@@ -236,6 +304,17 @@ static void hub_learn_and_forward(RNetTransport *t, const rnet_u8 *buf, int n, c
          }
          (void)rnet_os_sendto(t->sock, buf, (size_t)n, &t->hub_slot_addr[i]);
      }
 +    return 1;
++}
++
++/* The host has taken this seat out of the match. What still comes from it is not
++ * handed on: a guest must never hold a row the host has not counted. */
++void rnet_transport_drop_seat(RNetTransport *t, int slot)
++{
++    if (t != NULL && slot > 0 && slot < RNET_MAX_SLOTS)
++    {
++        t->hub_dropped |= 1u << slot;
++    }
  }
  
  int rnet_transport_send(RNetTransport *t, const rnet_u8 *buf, size_t len)
-@@ -333,6 +397,7 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
+@@ -333,6 +412,7 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
  {
      int would_block = 0;
      int n;
@@ -2579,7 +2615,7 @@ index b5b0182..31a2e09 100644
      struct sockaddr_in src;
  
      *out_have_src = 0;
-@@ -342,27 +407,34 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
+@@ -342,27 +422,34 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
          {
              return -1;
          }
@@ -2618,7 +2654,7 @@ index b5b0182..31a2e09 100644
      }
      if (t->mode == RNET_TRANSPORT_ICE_HUB)
      {
-@@ -373,8 +445,8 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
+@@ -373,8 +460,8 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
              return -1;
          }
          /* Round-robin over seats so one chatty guest cannot starve the rest.
@@ -2629,7 +2665,7 @@ index b5b0182..31a2e09 100644
          for (k = 0; k < RNET_MAX_SLOTS; ++k)
          {
              int i = (t->hub_rr + k) % RNET_MAX_SLOTS;
-@@ -387,9 +459,9 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
+@@ -387,13 +474,13 @@ static int transport_recv_raw(RNetTransport *t, rnet_u8 *buf, size_t cap,
              }
              while (t->ice_recv(t->hub_ice_ctx[i], buf, cap, &out_len) == 0)
              {
@@ -2641,8 +2677,13 @@ index b5b0182..31a2e09 100644
                  }
                  t->hub_slot_known[i] = 1;
                  t->peer_known = 1;
+-                for (j = 1; j < RNET_MAX_SLOTS; ++j)
++                for (j = 1; j < RNET_MAX_SLOTS && !(t->hub_dropped & (1u << i)); ++j)
+                 {
+                     if (j == i || t->hub_ice_ctx[j] == NULL)
+                     {
 diff --git a/src/transport/rnet_transport.h b/src/transport/rnet_transport.h
-index c737911..2544e64 100644
+index c737911..dffd88b 100644
 --- a/src/transport/rnet_transport.h
 +++ b/src/transport/rnet_transport.h
 @@ -19,6 +19,7 @@ struct RNetTransport
@@ -2653,9 +2694,11 @@ index c737911..2544e64 100644
      struct sockaddr_in peer;
      struct sockaddr_in pending_peer;
      int peer_known;
-@@ -28,6 +29,12 @@ struct RNetTransport
+@@ -27,7 +28,14 @@ struct RNetTransport
+     /* Host-as-relay: fan-out to every learned seat (slot 0 only). */
      int hub_mode;
      int hub_slot_known[RNET_MAX_SLOTS];
++    rnet_u32 hub_dropped;       /* seats the host has taken out of the match: heard, no longer handed on */
      struct sockaddr_in hub_slot_addr[RNET_MAX_SLOTS];
 +    rnet_u64 hub_slot_seen_ms[RNET_MAX_SLOTS]; /* last whole packet of that seat */
 +    /* What a packet must carry before the LAN hub learns a seat from it or
@@ -2666,7 +2709,7 @@ index c737911..2544e64 100644
      /* ICE callbacks filled by ice module when mode == ICE. */
      int (*ice_send)(void *ice_ctx, const rnet_u8 *buf, size_t len);
      int (*ice_recv)(void *ice_ctx, rnet_u8 *buf, size_t cap, size_t *out_len);
-@@ -54,6 +61,8 @@ int rnet_transport_start_ice_hub(RNetTransport *t,
+@@ -54,9 +62,12 @@ int rnet_transport_start_ice_hub(RNetTransport *t,
                                   void *const ctx[RNET_MAX_SLOTS]);
  /* Bind-only LAN hub for host-as-relay (multi-seat fan-out). */
  int rnet_transport_start_lan_hub(RNetTransport *t, const char *bind_hostport);
@@ -2675,12 +2718,16 @@ index c737911..2544e64 100644
  int rnet_transport_send(RNetTransport *t, const rnet_u8 *buf, size_t len);
  /* Returns bytes read, 0 if would-block/empty, -1 on hard error. */
  int rnet_transport_recv(RNetTransport *t, rnet_u8 *buf, size_t cap);
++void rnet_transport_drop_seat(RNetTransport *t, int slot);
+ /* Accept the source of the most recently received LAN datagram. */
+ void rnet_transport_accept_pending_peer(RNetTransport *t);
+ 
 diff --git a/tests/hub_seat_test.c b/tests/hub_seat_test.c
 new file mode 100644
-index 0000000..02800b5
+index 0000000..4058db1
 --- /dev/null
 +++ b/tests/hub_seat_test.c
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,160 @@
 +/* Who may speak on the LAN star (rnet_session_start_lan_hub): real sockets on
 + * loopback, a host, two guests and a stranger who knows more and more. */
 +#include "recomp_net/recomp_net.h"
@@ -2695,6 +2742,7 @@ index 0000000..02800b5
 +static RNetSession *s[3];
 +static struct sockaddr_in host_at;
 +static rnet_socket stranger;
++static int of_two;      /* what the stranger got of guest 2, in his own name */
 +
 +static void sample(rnet_u32 t, RNetInputSample *o, void *c)
 +{ (void)c; memset(o, 0, sizeof(*o)); o->tick = t; o->valid = 1; o->size = 1; }
@@ -2736,7 +2784,7 @@ index 0000000..02800b5
 +    int i, wb, got = 0;
 +    while (rnet_os_monotonic_ms() < end) {
 +        for (i = 0; i < 3; ++i) if (s[i]) rnet_session_pump(s[i]);
-+        for (wb = 0; rnet_os_recvfrom(stranger, b, sizeof(b), &from, &wb) > 0; ) ++got;
++        for (wb = 0; rnet_os_recvfrom(stranger, b, sizeof(b), &from, &wb) > 0; ) { ++got; of_two += b[4] != RNET_PKT_START && b[4] != RNET_PKT_DELAY_SYNC && b[10] == 2; }
 +        rnet_os_sleep_micros(1000);
 +    }
 +    return got;
@@ -2828,7 +2876,13 @@ index 0000000..02800b5
 +    /* A seat that has been silent long enough may come back from elsewhere. */
 +    run(5200);
 +    n = packet(b, RNET_PKT_READY, SESSION, 1, 0); say(stranger, b, n);
-+    assert(run(300) > 0);
++    of_two = 0;
++    assert(run(300) > 0 && of_two > 0);
++    /* The host takes guest 2 out: he still hears him, nobody else does. */
++    rnet_session_drop_seat(s[0], 2);
++    run(50); of_two = 0; before[0] = received(0);
++    run(300);
++    assert(of_two == 0 && received(0) > before[0]);
 +    for (i = 0; i < 3; ++i) if (s[i]) rnet_session_destroy(s[i]);
 +    rnet_os_socket_destroy(&stranger);
 +    printf("hub_seat_test: seats, start, delay and goodbye belong to their links\n");
@@ -3508,7 +3562,7 @@ index 0000000..f7bd961
 +    return g_failures ? 1 : 0;
 +}
 diff --git a/tests/session_state_test.c b/tests/session_state_test.c
-index 3a2544b..f58a2bd 100644
+index 3a2544b..d3e83fd 100644
 --- a/tests/session_state_test.c
 +++ b/tests/session_state_test.c
 @@ -347,6 +347,9 @@ typedef struct Room
@@ -3547,7 +3601,7 @@ index 3a2544b..f58a2bd 100644
      for (i = 0; i < kRoomPumpBudget; ++i)
      {
          int done = 1;
-@@ -687,6 +702,143 @@ out:
+@@ -687,6 +702,152 @@ out:
      room_close(&r);
  }
  
@@ -3684,6 +3738,15 @@ index 3a2544b..f58a2bd 100644
 +        if (r.delay_packets[0] != sent || r.delay_packets[1])
 +            fail("delay: unbounded post-activation retransmits");
 +    }
++    /* One tick is the shortest delay, on both sides. */
++    if (!rnet_session_request_delay_change(r.s[0], 0)) fail("delay: shortest request");
++    for (i = 0; i < 20; ++i) {
++        room_pump(&r);
++        rnet_session_advance(r.s[0]);
++        rnet_session_advance(r.s[1]);
++    }
++    if (rnet_session_committed_delay(r.s[0]) != 1 || rnet_session_committed_delay(r.s[1]) != 1)
++        fail("delay: one tick not agreed on");
 +out:
 +    room_close(&r);
 +}
@@ -3691,7 +3754,7 @@ index 3a2544b..f58a2bd 100644
  static void fill_pattern(rnet_u8 *p, size_t n, unsigned salt)
  {
      size_t i;
-@@ -1768,6 +1920,11 @@ int main(void)
+@@ -1768,6 +1929,11 @@ int main(void)
  #ifndef RNET_STATE_TEST_LEGACY_ONLY
      multi_seat_input_hole_test(3, 0x316a5u);
      multi_seat_input_hole_test(4, 0x4b127u);

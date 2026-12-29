@@ -3726,6 +3726,8 @@ int handle_sdl_event_locked(ProviderState &s, const void *raw_event) {
         if (ev.type == SDL_EVENT_KEY_DOWN && !(ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
             switch (ev.key.scancode) {
             case SDL_SCANCODE_F: case SDL_SCANCODE_F6: case SDL_SCANCODE_F7: case SDL_SCANCODE_F8: case SDL_SCANCODE_F9: return 1;
+            /* Quick save and quick load: a state loaded while the console still boots leaves the game standing still. */
+            case SDL_SCANCODE_F5: if (!tk_pc_save_menu_has_run()) return 1; break;
             default: break;
             }
         /* And with Ctrl, which may be somebody's Block: the disc taken out and put in,

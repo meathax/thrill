@@ -148,7 +148,7 @@ void main(){ int id=int(gl_GlobalInvocationID.x); if(id>=count()) return; int a=
 /* --- material buffer -------------------------------------------------------- */
 static const char k_mesh_vs[] = R"(
 layout(location=0) in vec3 a_p; layout(location=1) in vec3 a_q; layout(location=2) in vec3 a_n; layout(location=3) in vec2 a_uv; layout(location=4) in vec4 a_c; layout(location=5) in float a_fade;
-out V{ vec3 w; vec3 q; vec3 n; vec2 uv; vec3 c; } o;
+out V{ vec3 w; vec3 q; vec3 n; vec2 uv; vec3 c; } o; invariant gl_Position;
 void main(){ o.w=a_p; o.q=a_q; o.n=a_n; o.uv=a_uv; o.c=a_c.rgb*(a_fade*(255.0/128.0)); vec4 p=u_vp*vec4(a_p,1); p.xy+=u_jit*2.0*p.w; gl_Position=a_fade<-.5?vec4(0,0,-2,1):p; })";
 static const char k_gbuf_fs[] = R"(
 uniform float u_mark;      /* .06 on the one who has the kill move */
@@ -156,7 +156,15 @@ in V{ vec3 w; vec3 q; vec3 n; vec2 uv; vec3 c; } i;
 layout(location=0) out vec4 o_n; layout(location=1) out vec4 o_a; layout(location=2) out vec4 o_m; layout(location=3) out vec4 o_v; layout(location=4) out float o_z; layout(location=5) out vec4 o_g;
 uniform sampler2DArray u_grain; uniform float u_grain_m[14]; uniform int u_near;      /* bare materials close up; which of them, -1 none, 99 a fighter */
 uniform sampler2D u_scene,u_depth,u_alb,u_nrm,u_mat,u_gain,u_bare; uniform int u_has,      /* 1 a picture, 2 maps, 4 the finished bare surface */
-  u_body,u_half,u_side; uniform vec2 u_texels; uniform float u_relief,u_baked; uniform vec2 u_post; uniform float u_wetfloor,u_alight; uniform int u_kind,u_shut; layout(r16i,binding=5) uniform writeonly iimage2D i_open;
+  u_body,u_half,u_side; uniform vec2 u_texels; uniform float u_relief,u_baked; uniform vec2 u_post; uniform float u_wetfloor,u_alight; uniform int u_kind,u_shut;
+/* The set is drawn twice: DEEP finds what stands in front, SEEN paints that alone. What a shader writes besides its colours keeps the card from leaving out what is hidden by itself. */
+#ifdef SEEN
+layout(early_fragment_tests) in;
+#define OPEN(d)
+#else
+layout(r16i,binding=5) uniform writeonly iimage2D i_open;
+#define OPEN(d) imageStore(i_open,px,ivec4(d))
+#endif
 /* how far the picture is faded | light that burns in front of the set: weight, place, area, colour */
 layout(std430,binding=5) buffer FB{ uint f_w,f_x,f_y,f_z,f_area,f_r,f_g,f_b; }; uniform float u_show; uniform int u_ownfx; struct Lamp{ vec4 p,c,d,k; }; layout(std430,binding=3) readonly buffer QB{ Lamp lamps[]; };      /* as LB in k_lights */
 /* The corners carry light the artists painted in 1998. Most of it goes: real light takes over, the hue stays. */
@@ -199,7 +207,7 @@ void main(){
   vec4 U=(u_has&1)!=0?textureLod(u_alb,i.uv,fine):vec4(0); float open=(u_has&2)!=0?textureLod(u_gain,i.uv,fine).r:U.a*.5;
   if((u_has&2)!=0&&u_body==0&&u_kind==0&&fine<1.0){ vec2 e=1.0/vec2(textureSize(u_gain,0)); vec4 c=vec4(textureLod(u_gain,i.uv+e*vec2(5,1),0.).r,textureLod(u_gain,i.uv-e*vec2(5,1),0.).r,textureLod(u_gain,i.uv+e*vec2(-1,5),0.).r,textureLod(u_gain,i.uv-e*vec2(-1,5),0.).r);
     if(min(min(c.x,c.y),min(min(c.z,c.w),open))<.12&&max(max(c.x,c.y),max(max(c.z,c.w),open))>.12){ float a=0.0,w=0.0; for(int k=0;k<24;k++){ float t=float(k)*2.39996,r=sqrt((float(k)+.5)/24.0)*4.6,g=exp(-r*r*.14); a+=g*smoothstep(.04,.20,textureLod(u_gain,i.uv+e*vec2(cos(t),sin(t))*r,0.).r); w+=g; } open=mix(a/w>.44?.5:0.0,open,sat(fine)); } } bool front=u_body!=0||gl_FrontFacing==(u_side>0), solid=(u_has&2)!=0&&(open>.12||u_shut!=0), painted=(u_has&1)!=0&&U.a<.92&&solid&&u_body==0;
-  if((u_has&1)!=0&&!solid&&(U.a<.5||(u_has&2)!=0)){ if(U.a>=.5||u_kind!=0||((u_has&2)!=0&&u_body==0)) imageStore(i_open,px,ivec4(int(min(z,39.0)*800.0))); discard; }      /* the console painted this opening shut: the search for missing things must know */
+  if((u_has&1)!=0&&!solid&&(U.a<.5||(u_has&2)!=0)){ if(U.a>=.5||u_kind!=0||((u_has&2)!=0&&u_body==0)) { OPEN(int(min(z,39.0)*800.0)); } discard; }      /* the console painted this opening shut: the search for missing things must know */
   if(!front||(u_kind==3&&u_fires>0)) discard;                                                /* real fire takes its place */
   vec3 due=min(U.rgb*i.c,1.0); if(u_post.x>0.0) due=min(due*u_post.x,1.0); if(u_post.y>0.0) due=pow(due,vec3(1.0/u_post.y));      /* what the console shows here if nothing burns in front */
   bool burns=u_fires>0&&u_body==0&&sz>.001&&z>sz+.03&&flame(wp(suv,sz),src);
@@ -219,6 +227,9 @@ void main(){
       if(!there&&!(painted&&sz<=.001)) discard; }
     if(own){ vec4 e=vec4(texelFetch(u_depth,max(px-ivec2(1,0),ivec2(0)),0).r,texelFetch(u_depth,min(px+ivec2(1,0),ivec2(u_px)-1),0).r,texelFetch(u_depth,max(px-ivec2(0,1),ivec2(0)),0).r,texelFetch(u_depth,min(px+ivec2(0,1),ivec2(u_px)-1),0).r)/512.0; own=all(lessThan(abs(e-z),vec4(tol*3.0))); } } else own=false;   /* its colour only counts away from outlines */
   /* a second literal: the compiler takes 16000 characters in one )" R"( */
+#ifdef DEEP
+}
+#else
   vec3 N=dot(i.n,i.n)>1e-12?normalize(i.n):G; if(dot(N,G)<0.0) N=-N; if(u_body!=0) N=normalize(mix(N,V,max(0.0,-dot(N,V))+.02)); else if(dot(N,G)<.35) N=G;
   float det=dux.x*duy.y-dux.y*duy.x; vec3 Pu=vec3(0),Pv=vec3(0); if(abs(det)>1e-14){ Pu=(dwx*duy.y-dwy*dux.y)/det; Pv=(dwy*dux.x-dwx*duy.x)/det; }
   dux*=u_crisp; duy*=u_crisp; dwx*=u_crisp; dwy*=u_crisp; float lu=length(Pu),lv=length(Pv); bool frame=lu>1e-5&&lv>1e-5; vec2 uv=i.uv; float lod=0.0, shade=1.0;
@@ -301,7 +312,9 @@ void main(){
   }      /* and paints that dark into the picture, too: the finished surface has lost it */
   if(bare&&(u_has&1)!=0&&u_body==0&&u_kind==0&&u_near!=5&&emit<=0.0){ vec2 s=vec2(textureSize(u_alb,0)); vec3 old=toLin(textureLod(u_alb,i.uv,max(log2(min(s.x,s.y))-5.0,0.0)).rgb); float ol=max(lum(old),1e-4); vec3 hue=1.0+(clamp(old/ol,.30,2.0)-1.0)*.75*smoothstep(.0006,.0060,ol)*match*(abs(N.y)<.5?smoothstep(.22,.34,mapM.r):1.0); alb=toEnc(toLin(alb)*hue/(1.0+(max(maxc(hue),1.0)-1.0)*.75)); }      /* moss, rust and old blood of 1998, as broad stains: the finished surface came out grey. A looking-glass stays what it is, and so does rust: redder, the film takes it for blood */
   alb=toLin(alb)*ink; o_a=vec4(toEnc(u_body!=0?lift(alb,1.35,1.0):bare?alb:stone(alb,mix(mix(1.0+(u_lift.x-1.0)*.30,u_lift.x,u_kind==0?smoothstep(.0008,.0070,near_):1.0),2.3,sat(emit*2.0)))),ao); o_m=vec4(rough,metal,skin*match,emit);
-  vec4 pc=u_pvp*vec4(i.q,1); vec2 pu=pc.xy/max(pc.w,.05)*.5+.5; o_v=vec4(suv-pu,pc.w,u_body!=0?2.0+u_mark:burns?.9:ink<ink0?mix(.55,.85,smoothstep(0.0,.70,ink/ink0)):1.0); o_z=z;      /* .55 .. .85: the set ends here */ o_g=glow; })";
+  vec4 pc=u_pvp*vec4(i.q,1); vec2 pu=pc.xy/max(pc.w,.05)*.5+.5; o_v=vec4(suv-pu,pc.w,u_body!=0?2.0+u_mark:burns?.9:ink<ink0?mix(.55,.85,smoothstep(0.0,.70,ink/ink0)):1.0); o_z=z;      /* .55 .. .85: the set ends here */ o_g=glow; }
+#endif
+)";
 /* Along outlines nobody can tell light from paint: take it from the nearest place that can. */
 static const char k_shine_fs[] = R"(
 out vec4 o; uniform sampler2D u_g,u_z;

@@ -8,7 +8,7 @@
 #include <mutex>
 
 namespace {
-struct Shared { std::mutex mu; tktag::Recent<tklight::LightFrame> frames; };
+struct Shared { std::mutex mu; tktag::Recent<tklight::LightFrame> frames{true}; };
 Shared &shared() { static Shared s; return s; }
 std::atomic<int> g_wanted{0};
 } // namespace

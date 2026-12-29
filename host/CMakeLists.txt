@@ -31,7 +31,7 @@ find_package(SDL3 CONFIG REQUIRED)
 set(TK_HOST_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/tk_host.manifest")
 file(WRITE "${TK_HOST_MANIFEST}" [=[<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="0.1.0.0" processorArchitecture="amd64" name="ThrillKill.Host" type="win32"/>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="amd64" name="ThrillKill.Host" type="win32"/>
   <description>Thrill Kill Standalone PC Host</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>

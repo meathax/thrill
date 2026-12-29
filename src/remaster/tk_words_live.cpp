@@ -446,6 +446,7 @@ struct List {
 void read_question(const List &l, uint32_t flip) {
     const uint32_t words = l.m.w(kWords);
     if (!l.word(words + sGameOver)) return;                                    /* the pause: its words were on the page before this list */
+    tk_frame_no_scene(flip);                                                   /* the page is black by now: no blood or light of the last scene goes over the words */
     Over &o = over(flip);
     if (!busy()) { o.drawn = true; o.out = false; return; }
     Continue c; c.on = true;

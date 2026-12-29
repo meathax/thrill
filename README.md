@@ -17,7 +17,7 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 | ![Blood on the tiles of The Lavatory](screenshots/lavatory.jpg) | ![A kill by torchlight in the Chamber of Anguish](screenshots/finisher.jpg) |
 
 > [!IMPORTANT]
-> Bring your own disc image of **Thrill Kill (USA, full uncensored version, SLUS-00752)**, as `.cue` with its `.bin` files or as `.chd`. The game is compiled on your PC from your disc. No game data is included: no disc image, console BIOS, translated game code, movies or music.
+> Bring your own disc image of **Thrill Kill (USA, full uncensored version, SLUS-00752)**, as `.cue` with its `.bin` files or as `.chd`. The game is compiled on your PC from your disc. No disc image, console BIOS, translated game code or music is included.
 
 ## 11 fighters, 10 arenas
 
@@ -43,13 +43,13 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 
 ## Play
 
-There is no public release yet. To play now, build a package from source as described below.
+Download `ThrillKill-1.0.7z` or `ThrillKill-1.0.zip` from [Releases](https://github.com/meathax/thrill/releases); both hold the same game. Unpack it into a folder with a short path, for example `C:\Games\ThrillKill`.
 
-Run `ThrillKill.exe` and choose your disc image, or drop the `.cue` or `.chd` on it. The disc is checked and the game is compiled once, which takes several minutes. Later starts go straight to the game. You need Windows 10 or 11 x64, about 2 GB of free space and a folder with a short path.
+Run `ThrillKill.exe` and choose your disc image, or drop the `.cue` or `.chd` on it. The disc is checked and the game is compiled once, which takes several minutes. Later starts go straight to the game. You need Windows 10 or 11 x64, about 3 GB of free space and a folder with a short path.
 
 **Portable mode:** with `portable.txt` next to `ThrillKill.exe`, saves and settings live in a `data` folder beside it. Without that file they are in `%LOCALAPPDATA%\ThrillKill`.
 
-The screenshots use upscaled textures and repainted menu walls made from the disc's own art. They are game art, so they are not in this repository or in the package. Without them the game shows its original textures and menu pages.
+The release package also holds upscaled textures, movies and repainted menu walls made from the disc's own art. They are game art, so they are not in this repository: a package built from source shows the original textures, movies and menu pages.
 
 ## Build from source
 

@@ -199,6 +199,8 @@ void           tk_pc_save_refresh_all_slots(void);
 
 /* Guest RAM <-> 8 KiB block pack/unpack */
 bool tk_pc_save_is_slus_resident(void);
+/* The game has shown its menu program since it was switched on: the console's boot is over. */
+bool tk_pc_save_menu_has_run(void);
 bool tk_pc_save_pack_from_guest(uint8_t out_block[TK_PC_SAVE_BLOCK_SIZE]);
 bool tk_pc_save_unpack_to_guest(const uint8_t in_block[TK_PC_SAVE_BLOCK_SIZE]);
 

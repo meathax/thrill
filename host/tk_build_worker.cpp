@@ -1195,6 +1195,15 @@ std::string emit_static_overlay_dispatch_c(const std::vector<StaticOverlayVarian
 // Runtime Asset Staging (bios, controller DB, assets/, mods/bundled/)
 // ===========================================================================
 
+// The movies, menu pictures and textures of a full package lie in data\\assets beside ThrillKill.exe. The player's data
+// folder is another one under a launcher, with --data-dir or without portable.txt; what is in that folder comes first.
+fs::path local_assets_dir(const HostPaths& paths, const wchar_t* name) {
+    std::error_code ec;
+    const fs::path own = paths.data_root / L"assets" / name;
+    const fs::path packed = paths.install_dir / L"data" / L"assets" / name;
+    return !fs::is_directory(own, ec) && fs::is_directory(packed, ec) ? packed : own;
+}
+
 bool copy_single_file_checked(const fs::path& src, const fs::path& dst, std::string* err) {
     std::error_code ec;
     fs::create_directories(dst.parent_path(), ec);
@@ -1349,7 +1358,7 @@ bool stage_runtime_files(const KitProbeResult& kit,
     {
         std::error_code ws_ec;
         size_t ws_wings_staged = 0;
-        const fs::path data_wings_dir = paths.data_root / L"assets" / L"widescreen_menus";
+        const fs::path data_wings_dir = local_assets_dir(paths, L"widescreen_menus");
         const fs::path out_wings_dir = out_dir / L"assets" / L"widescreen_menus";
         if (fs::is_directory(data_wings_dir, ws_ec)) {
             if (!copy_tree_checked(data_wings_dir, out_wings_dir, ws_wings_staged, err)) {
@@ -1377,7 +1386,7 @@ bool stage_runtime_files(const KitProbeResult& kit,
     {
         std::error_code fmv_ec;
         size_t fmv_staged = 0;
-        const fs::path data_fmv_dir = paths.data_root / L"assets" / L"fmv";
+        const fs::path data_fmv_dir = local_assets_dir(paths, L"fmv");
         const fs::path out_fmv_dir = out_dir / L"assets" / L"fmv";
         fs::path src_fmv_dir;
         if (fs::is_directory(data_fmv_dir, fmv_ec)) {
@@ -1458,6 +1467,34 @@ bool carry_over_player_mods(const fs::path& previous_build_dir, const fs::path& 
     if (logger && files > 0) {
         logger->log("INFO", "stage", "Kept " + std::to_string(files) + " file(s) of installed texture packs and mods.");
     }
+    return true;
+}
+
+// A package can bring the remaster's texture pack in assets/texture-packs/, beside the movies and the menu pictures.
+// A first install has no older build to take it from. A pack that came over from the older build stays as it is.
+bool install_data_texture_packs(const HostPaths& paths, const fs::path& out_dir, HostLogger* logger, std::string* err) {
+    std::error_code ec;
+    const fs::path from = local_assets_dir(paths, L"texture-packs") / L"SLUS-00752";
+    const fs::path to = out_dir / L"mods" / L"texture-packs" / L"SLUS-00752";
+    if (!fs::is_regular_file(from / L"catalog.json", ec) || fs::is_regular_file(to / L"catalog.json", ec)) return true;
+    size_t files = 0;
+    ec.clear();
+    for (auto it = fs::recursive_directory_iterator(from, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        std::error_code st_ec;
+        if (!fs::is_regular_file(it->symlink_status(st_ec))) continue;
+        const fs::path dst = to / it->path().lexically_relative(from);
+        fs::create_directories(dst.parent_path(), st_ec);
+        if (!CreateHardLinkW(dst.c_str(), it->path().c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS &&
+            !copy_single_file_checked(it->path(), dst, err)) {
+            return false;
+        }
+        ++files;
+    }
+    if (ec) {
+        if (err) *err = "Cannot read the texture pack of this package: " + ec.message();
+        return false;
+    }
+    if (logger) logger->log("INFO", "stage", "Installed the texture pack of this package: " + std::to_string(files) + " file(s).");
     return true;
 }
 
@@ -4445,7 +4482,8 @@ void BuildWorker::worker_main(HostPaths paths, BuildJobRequest req, HostLogger* 
     // Only now: the smoke check starts faster without the pack, and writes a state.toml of its own.
     {
         std::string carry_err;
-        if (!carry_over_player_mods(previous_build_dir, out_dir, logger, &carry_err)) {
+        if (!carry_over_player_mods(previous_build_dir, out_dir, logger, &carry_err) ||
+            !install_data_texture_packs(paths, out_dir, logger, &carry_err)) {
             cleanup_staging();
             fail(BuildStage::Committing, "mods", carry_err, logger);
             finish_running();

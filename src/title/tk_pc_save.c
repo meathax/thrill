@@ -100,6 +100,8 @@ typedef struct TkPcSaveState {
     bool                 has_last_saved_crc;
     uint32_t             left_crc;           /* the same, of the session before this one */
     bool                 has_left_crc;
+    bool                 menu_has_run;
+    bool                 owes_baseline;      /* a state was loaded in a fight: the menu's progress is the baseline once it stands */
     bool                 pending_apply_to_slus;
     int32_t              home_slot;    /* whose progress is in memory; 0 nobody's yet, -n: slot n could not be read */
     /* Deleting a slot is not a save of the progress in memory. Keep the two baselines separate. */
@@ -1495,6 +1497,13 @@ static void pc_guest_write_bytes(uint32_t va, const uint8_t *src, size_t len) {
     }
 }
 
+bool tk_pc_save_menu_has_run(void) {
+    pc_lock();
+    const bool ran = g_pc.menu_has_run;
+    pc_unlock();
+    return ran;
+}
+
 bool tk_pc_save_is_slus_resident(void) {
     if (!g_pc.io.read_word || !g_pc.io.read_byte) {
         return false;
@@ -1864,6 +1873,7 @@ void tk_pc_save_on_savestate_loaded(bool slus_resident) {
     g_pc.left_crc = 0u;
     g_pc.has_last_saved_crc = false;
     g_pc.last_saved_payload_crc = 0u;
+    g_pc.owes_baseline = true;
     if (slus_resident && g_pc.io.read_word && tk_pc_save_is_slus_resident()) {
         const int32_t boot_timer = (int32_t)g_pc.io.read_word(TK_SLUS_SAVE_BOOT_TIMER_VA);
         g_pc.boot_autoloaded = (boot_timer < 0);
@@ -1885,6 +1895,7 @@ void tk_pc_save_on_savestate_loaded(bool slus_resident) {
 void tk_pc_save_on_vblank(bool slus_active) {
     pc_lock();
     pc_ensure_init_locked();
+    if (slus_active && tk_pc_save_is_slus_resident()) g_pc.menu_has_run = true;      /* also with PC saves off */
     if (!slus_active || !g_pc.enabled || pc_env_forces_disabled()) {
         pc_unlock();
         return;
@@ -1918,6 +1929,17 @@ void tk_pc_save_on_vblank(bool slus_active) {
         sid == TK_SLUS_SID_MAIN_MENU && g_pc.io.read_word(TK_SLUS_SAVE_MENU_READY_VA) == 1u) {
         g_pc.last_saved_payload_crc = g_pc.left_crc;
         g_pc.has_last_saved_crc = true;
+    }
+    /* The same after a state loaded in a fight: nothing is written now, but what the player changes from here on is. */
+    if (g_pc.has_last_saved_crc) g_pc.owes_baseline = false;
+    if (g_pc.owes_baseline && !had_pending_load && boot_timer < 0 &&
+        sid == TK_SLUS_SID_MAIN_MENU && g_pc.io.read_word(TK_SLUS_SAVE_MENU_READY_VA) == 1u) {
+        uint8_t block[TK_PC_SAVE_BLOCK_SIZE];
+        if (tk_pc_save_pack_from_guest(block)) {
+            g_pc.last_saved_payload_crc = tk_pc_save_crc32(block, TK_PC_SAVE_GUEST_PAYLOAD_SIZE);
+            g_pc.has_last_saved_crc = true;
+            g_pc.owes_baseline = false;
+        }
     }
 
     /* 1. Seamless Boot Auto-Load & Post-Match Auto-Save Bypass */

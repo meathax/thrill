@@ -26,7 +26,7 @@ using namespace tkgore;
 
 struct Shared {
     std::mutex mu;
-    tktag::Recent<Frame> frames;
+    tktag::Recent<Frame> frames{true};
     std::vector<std::pair<uint32_t, Event>> fresh;   /* commits waiting for the picture of their frame */
     std::vector<Paint> marks;              /* serials (first, first + size]     */
     uint64_t marks_first = 0;

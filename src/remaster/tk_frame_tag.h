@@ -24,6 +24,7 @@ void     tk_frame_flip(int page);      /* the same, for the page the list is goi
 void     tk_frame_flip_over(void);
 uint32_t tk_frame_base(uint32_t flip); /* any thread */
 uint32_t tk_frame_over(void);          /* the number that the next such list gets or has; it is kept for it from here on */
+void     tk_frame_no_scene(uint32_t flip);          /* its page shows no scene any more: what is added to one goes */
 void     tk_frame_on_kick(void);       /* that list goes out: the page holds it from here on     */
 uint32_t tk_frame_now(void);           /* number of the last flip, from 1. Goes back with a match    */
 uint32_t tk_frame_newest(void);        /* any thread: the highest one given so far. Never goes back  */
@@ -69,11 +70,13 @@ public:
     Ring &operator=(const Ring &) = delete;
     virtual std::shared_ptr<const void> keep(uint32_t flip) const = 0;             /* null: it has none of that number */
     virtual void back(uint32_t flip, const std::shared_ptr<const void> &f) = 0;
+    bool scene = false;                                                            /* its frames add to a picture of the scene: nothing to do on a page without one */
     static std::vector<Ring *> &all() { static std::vector<Ring *> v; return v; }
     static std::mutex &mu() { static std::mutex m; return m; }
 };
 /* The last frames by number. T has `uint32_t flip`. */
 template <class T> struct Recent final : Ring {
+    explicit Recent(bool in_scene = false) { scene = in_scene; }
     void put(uint32_t flip, std::shared_ptr<const T> f) { std::lock_guard<std::mutex> l(own); at[flip % kRecent] = std::move(f); }      /* null: that frame shows no scene */
     std::shared_ptr<const T> get(uint32_t flip) const { return find(tk_frame_base(flip)); }
     void clear() { std::lock_guard<std::mutex> l(own); for (auto &f : at) f.reset(); }
