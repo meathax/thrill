@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thrillkillpc.local/schemas/kit_manifest.schema.json",
+  "title": "Thrill Kill PC Content-Free Local Compiler Kit Manifest",
+  "description": "Machine-readable manifest for the zero-game-data offline compiler/runtime kit consumed by ThrillKill.exe (host/tk_build_worker.cpp) and packaging/kit_compile_recipe.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kit_id",
+    "title_key",
+    "target_abi",
+    "built_utc",
+    "provenance",
+    "zero_game_data_attestation",
+    "tools",
+    "compile_recipe",
+    "prebuilt_libraries",
+    "summary",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kit_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title_key": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "target_abi": {
+      "type": "string",
+      "minLength": 1
+    },
+    "built_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "psxrecomp_commit",
+        "recomp_ui_commit",
+        "toolchain_pack",
+        "llvm_version",
+        "sdl3_version",
+        "zlib_version",
+        "openbios_sha256",
+        "codegen_hash",
+        "overlay_abi_version",
+        "overlay_codegen_ver",
+        "overlay_flavor",
+        "execution_profile",
+        "build_mode",
+        "max_players",
+        "memcard_slots",
+        "pgxp_enabled",
+        "vulkan_enabled",
+        "netplay_enabled",
+        "debug_tools_enabled",
+        "tcp_debug_enabled",
+        "diagnostic_rings_enabled"
+      ],
+      "properties": {
+        "psxrecomp_commit": { "type": "string", "minLength": 7 },
+        "recomp_ui_commit": { "type": "string", "minLength": 7 },
+        "toolchain_pack": { "type": "string", "minLength": 1 },
+        "llvm_version": { "type": "string", "minLength": 1 },
+        "sdl3_version": { "type": "string", "minLength": 1 },
+        "zlib_version": { "type": "string", "minLength": 1 },
+        "openbios_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "codegen_hash": { "type": "string", "pattern": "^[0-9a-fA-F]{8}$" },
+        "overlay_abi_version": { "type": "integer", "minimum": 1 },
+        "overlay_codegen_ver": { "type": "integer", "minimum": 1 },
+        "overlay_flavor": { "type": "integer", "minimum": 0 },
+        "execution_profile": { "type": "string", "enum": ["ENHANCED", "REFERENCE"] },
+        "build_mode": { "type": "string", "enum": ["release", "quick", "debug", "qa", "REFERENCE"] },
+        "max_players": { "type": "integer", "minimum": 5, "maximum": 8 },
+        "memcard_slots": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "pgxp_enabled": { "type": "boolean" },
+        "vulkan_enabled": { "type": "boolean" },
+        "netplay_enabled": { "type": "boolean" },
+        "debug_tools_enabled": { "type": "boolean" },
+        "tcp_debug_enabled": { "type": "boolean" },
+        "diagnostic_rings_enabled": { "type": "boolean" }
+      }
+    },
+    "zero_game_data_attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "game_data_present",
+        "sony_bios_present",
+        "gpl_tools_present",
+        "openmoji_present",
+        "aurora_gpl_present",
+        "symbol_audit_passed",
+        "excluded_items_verified"
+      ],
+      "properties": {
+        "game_data_present": { "type": "boolean", "const": false },
+        "sony_bios_present": { "type": "boolean", "const": false },
+        "gpl_tools_present": { "type": "boolean", "const": false },
+        "openmoji_present": { "type": "boolean", "const": false },
+        "aurora_gpl_present": { "type": "boolean", "const": false },
+        "symbol_audit_passed": { "type": "boolean", "const": true },
+        "excluded_items_verified": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "psxrecomp_game",
+        "libchdr",
+        "clang",
+        "clangxx",
+        "lld",
+        "bios_profile",
+        "openbios_bin",
+        "openbios_license",
+        "openbios_toml",
+        "runtime_include_dir",
+        "runtime_lib_dir",
+        "runtime_link_args",
+        "disc_allowlist",
+        "aot_overlays",
+        "seeds_dir",
+        "seeds_boot",
+        "seeds_game_exe",
+        "title_hooks_dir",
+        "game_toml_template",
+        "controller_db",
+        "app_icon"
+      ],
+      "properties": {
+        "psxrecomp_game": { "$ref": "#/$defs/rel_path" },
+        "libchdr": { "$ref": "#/$defs/rel_path" },
+        "clang": { "$ref": "#/$defs/rel_path" },
+        "clangxx": { "$ref": "#/$defs/rel_path" },
+        "lld": { "$ref": "#/$defs/rel_path" },
+        "bios_profile": { "$ref": "#/$defs/rel_path" },
+        "openbios_bin": { "$ref": "#/$defs/rel_path" },
+        "openbios_license": { "$ref": "#/$defs/rel_path" },
+        "openbios_toml": { "$ref": "#/$defs/rel_path" },
+        "runtime_include_dir": { "$ref": "#/$defs/rel_path" },
+        "runtime_lib_dir": { "$ref": "#/$defs/rel_path" },
+        "runtime_link_args": { "$ref": "#/$defs/rel_path" },
+        "disc_allowlist": { "$ref": "#/$defs/rel_path" },
+        "aot_overlays": { "$ref": "#/$defs/rel_path" },
+        "seeds_dir": { "$ref": "#/$defs/rel_path" },
+        "seeds_boot": { "$ref": "#/$defs/rel_path" },
+        "seeds_game_exe": { "$ref": "#/$defs/rel_path" },
+        "title_hooks_dir": { "$ref": "#/$defs/rel_path" },
+        "game_toml_template": { "$ref": "#/$defs/rel_path" },
+        "controller_db": { "$ref": "#/$defs/rel_path" },
+        "app_icon": { "$ref": "#/$defs/rel_path" }
+      }
+    },
+    "compile_recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "codegen_boot_args",
+        "codegen_overlay_exe_args",
+        "codegen_overlay_raw_args",
+        "c_compiler",
+        "c_compile_args",
+        "overlay_dll_compile_args",
+        "linker_driver",
+        "linker_executable",
+        "link_driver_args",
+        "link_rsp_template",
+        "runtime_contract_defines",
+        "runtime_staging_files"
+      ],
+      "properties": {
+        "codegen_boot_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "codegen_overlay_exe_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "codegen_overlay_raw_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "c_compiler": { "$ref": "#/$defs/rel_path" },
+        "c_compile_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "overlay_dll_compile_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "linker_driver": { "$ref": "#/$defs/rel_path" },
+        "linker_executable": { "$ref": "#/$defs/rel_path" },
+        "link_driver_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "link_rsp_template": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "prefix_flags",
+            "prebuilt_objects",
+            "static_libraries_group",
+            "fallback_archives",
+            "system_libraries"
+          ],
+          "properties": {
+            "prefix_flags": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "prebuilt_objects": {
+              "type": "array",
+              "minItems": 2,
+              "items": { "$ref": "#/$defs/rel_path" }
+            },
+            "static_libraries_group": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/rel_path" }
+            },
+            "fallback_archives": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/rel_path" }
+            },
+            "system_libraries": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^-l[A-Za-z0-9_.-]+$" }
+            }
+          }
+        },
+        "runtime_contract_defines": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[A-Z0-9_]+(=.*)?$" }
+        },
+        "runtime_staging_files": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["src", "dst"],
+            "properties": {
+              "src": { "$ref": "#/$defs/rel_path" },
+              "dst": { "$ref": "#/$defs/rel_path" }
+            }
+          }
+        }
+      }
+    },
+    "prebuilt_libraries": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind", "bytes", "sha256", "component", "license"],
+        "properties": {
+          "path": { "$ref": "#/$defs/rel_path" },
+          "kind": { "type": "string", "enum": ["static_archive", "object_file", "resource_object"] },
+          "bytes": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "component": { "type": "string", "minLength": 1 },
+          "license": { "type": "string", "minLength": 1 },
+          "member_count": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file_count", "total_bytes", "kit_tree_sha256"],
+      "properties": {
+        "file_count": { "type": "integer", "minimum": 1 },
+        "total_bytes": { "type": "integer", "minimum": 1 },
+        "kit_tree_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "bytes", "sha256", "component", "license"],
+        "properties": {
+          "path": { "$ref": "#/$defs/rel_path" },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "component": { "type": "string", "minLength": 1 },
+          "license": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "rel_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - R1</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <path d="M116 52 Q108 34 82 34 H18 Q10 34 10 44 V86 Q10 96 20 96 H108 Q118 96 118 86 Z" fill="url(#iron)" stroke="#121014" stroke-width="5"/>
+  <path d="M116 52 Q108 34 82 34 H18 Q10 34 10 44 V86 Q10 96 20 96 H108 Q118 96 118 86 Z" transform="translate(64 64) scale(0.86 0.80) translate(-64 -64)" fill="url(#plate)" stroke="#0b090b" stroke-width="3"/>
+  <path d="M36.33 56.32L36.33 84.48 M36.33 56.32L49.15 56.32 M36.33 70.96L49.15 70.96 M49.15 56.32L52.85 57.05 M52.85 57.05L55.83 59.08 M55.83 59.08L57.48 62.01 M57.48 62.01L57.48 65.27 M57.48 65.27L55.83 68.21 M55.83 68.21L52.85 70.24 M52.85 70.24L49.15 70.96 M49.15 70.96L58.91 84.48 M69.59 63.08L77.52 56.32 M77.52 56.32L77.52 84.48 M68.37 84.48L85.45 84.48" fill="none" stroke="#0b090b" stroke-width="15.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36.33 56.32L36.33 84.48 M36.33 56.32L49.15 56.32 M36.33 70.96L49.15 70.96 M49.15 56.32L52.85 57.05 M52.85 57.05L55.83 59.08 M55.83 59.08L57.48 62.01 M57.48 62.01L57.48 65.27 M57.48 65.27L55.83 68.21 M55.83 68.21L52.85 70.24 M52.85 70.24L49.15 70.96 M49.15 70.96L58.91 84.48 M69.59 63.08L77.52 56.32 M77.52 56.32L77.52 84.48 M68.37 84.48L85.45 84.48" fill="none" stroke="url(#chalk)" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

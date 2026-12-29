@@ -1,0 +1,32 @@
+[title]
+name = "Thrill Kill"
+executable = "ThrillKillRuntime"
+window_title = "Thrill Kill"
+players = 5
+icon = "assets/branding/ThrillKill.ico"
+preloaded_mods = "NONE"
+
+[build]
+bios_stems = ["OpenBIOS"]
+static_overlays = true
+pgxp = true
+netplay = true
+# A dead address on purpose: the game asks only the server of its own setting (src/title/tk_net_room.h). Without this line
+# the engine's leftover paths would fall back to a public server of somebody else.
+lobby_url = "ws://127.0.0.1:9"
+compression = false
+release_tcp_debug = false
+release_diag_rings = false
+excluded_builtin_mods = ["psx.integration.playable-replays"]
+hook_globs = [
+  "src/title/*.c",
+  "src/title/*.cpp",
+  "src/input/*.c",
+  "src/ui/*.c",
+  "src/ui/*.cpp",
+  "src/render/*.c",
+  "src/render/*.cpp",
+  "src/audio/*.c",
+  "src/remaster/*.c",
+  "src/remaster/*.cpp",
+]

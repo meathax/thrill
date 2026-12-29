@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "sacrificial_ruins",
+  "stage_id": 13,
+  "disc_path": "PSXDATA/ARENAS/ARNLARGE.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/ARNLARGE.DTA",
+  "display_name": "Sacrificial Ruins",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Warm fire pools around confirmed stone fixtures with rough stone relief; keep space between light pools deeply dark.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.40,
+    "min_ev": -1.25,
+    "max_ev": 0.35,
+    "reference_irradiance": 0.95,
+    "bloom_threshold": 1.50,
+    "bloom_intensity": 0.11,
+    "bloom_clamp_max": 0.30,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 600.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.0, 0.0],
+    "gamma": [1.02, 0.99, 0.96],
+    "gain": [1.04, 0.98, 0.91],
+    "saturation": 0.98,
+    "contrast": 1.12,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-12.0, -1.0, -12.0],
+    "cell_size": [3.0, 2.0, 3.0],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.30,
+    "wall_leak_bias": 0.24,
+    "pt_color_target_rgb": [0.34, 0.20, 0.10],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "ruins_brazier_altar_01",
+      "type": "point",
+      "transform": {
+        "position": [-2.8, 2.6, -2.4],
+        "direction": [0.55, -0.68, 0.48],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.65, 0.65],
+      "color_rgb": [0.96, 0.56, 0.22],
+      "intensity": 2.45,
+      "falloff_radius": 8.5,
+      "falloff_exponent": 2.35,
+      "inner_cone_deg": 60.0,
+      "outer_cone_deg": 90.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.015,
+      "shadow_bias_slope": 1.30,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "ember",
+        "frequency_hz": 4.6,
+        "amplitude": 0.11,
+        "seed": 501
+      }
+    },
+    {
+      "id": "ruins_brazier_pillar_02",
+      "type": "point",
+      "transform": {
+        "position": [3.6, 2.8, 2.2],
+        "direction": [-0.62, -0.64, -0.45],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.60, 0.60],
+      "color_rgb": [0.92, 0.50, 0.18],
+      "intensity": 1.95,
+      "falloff_radius": 7.8,
+      "falloff_exponent": 2.40,
+      "inner_cone_deg": 60.0,
+      "outer_cone_deg": 90.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.016,
+      "shadow_bias_slope": 1.35,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "ember",
+        "frequency_hz": 5.1,
+        "amplitude": 0.10,
+        "seed": 502
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "ruins_brazier_smoke_01",
+      "bounds_min": [-4.5, 0.4, -4.2],
+      "bounds_max": [0.0, 3.6, 0.2],
+      "density": 0.044,
+      "scattering_rgb": [0.58, 0.34, 0.16],
+      "extinction": 0.060,
+      "anisotropy_g": 0.40,
+      "height_falloff": 0.85,
+      "source_emitter_id": "ruins_brazier_altar_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.05,
+    "min_floor_roughness": 0.45,
+    "max_bloom_luma": 0.30,
+    "max_ambient_lift": 0.04,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.09,
+    "rules": [
+      "Keep inter-pool stone areas genuinely dark; do not flatten with generic sky fill.",
+      "Preserve rough carved stone relief under grazing brazier light."
+    ]
+  }
+}

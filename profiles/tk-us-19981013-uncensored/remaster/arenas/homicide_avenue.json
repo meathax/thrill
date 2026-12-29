@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "homicide_avenue",
+  "stage_id": 12,
+  "disc_path": "PSXDATA/ARENAS/ALLEY.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/ALLEY.DTA",
+  "display_name": "Homicide Avenue",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Blue-black nocturnal brick enclosure with a small localized red doorway accent; keep red tightly bounded and shadows deep.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.45,
+    "min_ev": -1.3,
+    "max_ev": 0.3,
+    "reference_irradiance": 0.90,
+    "bloom_threshold": 1.40,
+    "bloom_intensity": 0.11,
+    "bloom_clamp_max": 0.30,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 550.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.0, 0.004],
+    "gamma": [0.97, 0.99, 1.03],
+    "gain": [0.96, 0.98, 1.05],
+    "saturation": 0.94,
+    "contrast": 1.10,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-12.0, -1.0, -12.0],
+    "cell_size": [3.0, 2.0, 3.0],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.34,
+    "wall_leak_bias": 0.20,
+    "pt_color_target_rgb": [0.11, 0.15, 0.28],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "homicide_street_blue_key_01",
+      "type": "spot",
+      "transform": {
+        "position": [-2.2, 6.4, 2.8],
+        "direction": [0.28, -0.88, -0.38],
+        "up": [0.0, 0.39, -0.92]
+      },
+      "bone_attachment": "",
+      "extent": [1.4, 1.4],
+      "color_rgb": [0.42, 0.56, 0.88],
+      "intensity": 2.35,
+      "falloff_radius": 16.0,
+      "falloff_exponent": 1.9,
+      "inner_cone_deg": 38.0,
+      "outer_cone_deg": 68.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.015,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 301
+      }
+    },
+    {
+      "id": "homicide_doorway_red_accent_02",
+      "type": "spot",
+      "transform": {
+        "position": [4.6, 2.5, -4.4],
+        "direction": [-0.55, -0.42, 0.72],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.45, 0.85],
+      "color_rgb": [0.88, 0.14, 0.12],
+      "intensity": 1.55,
+      "falloff_radius": 5.2,
+      "falloff_exponent": 2.6,
+      "inner_cone_deg": 24.0,
+      "outer_cone_deg": 48.0,
+      "affected_layers": ["arena", "fighters", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.014,
+      "shadow_bias_slope": 1.30,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "flicker",
+        "frequency_hz": 5.5,
+        "amplitude": 0.07,
+        "seed": 302
+      }
+    },
+    {
+      "id": "homicide_alley_cool_fill_03",
+      "type": "area_strip",
+      "transform": {
+        "position": [3.0, 5.2, 4.2],
+        "direction": [-0.40, -0.78, -0.48],
+        "up": [0.0, 0.52, -0.85]
+      },
+      "bone_attachment": "",
+      "extent": [3.0, 0.8],
+      "color_rgb": [0.24, 0.34, 0.58],
+      "intensity": 0.65,
+      "falloff_radius": 14.0,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 55.0,
+      "outer_cone_deg": 85.0,
+      "affected_layers": ["arena", "fighters"],
+      "casts_shadows": false,
+      "shadow_priority": 0,
+      "shadow_resolution": 0,
+      "shadow_bias_normal": 0.0,
+      "shadow_bias_slope": 0.0,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 303
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "homicide_curb_mist_01",
+      "bounds_min": [-6.0, -0.2, -6.0],
+      "bounds_max": [6.0, 1.2, 6.0],
+      "density": 0.042,
+      "scattering_rgb": [0.18, 0.24, 0.38],
+      "extinction": 0.056,
+      "anisotropy_g": 0.32,
+      "height_falloff": 1.6,
+      "source_emitter_id": "homicide_street_blue_key_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.06,
+    "min_floor_roughness": 0.28,
+    "max_bloom_luma": 0.30,
+    "max_ambient_lift": 0.05,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.08,
+    "rules": [
+      "Keep doorway red tightly localized within its falloff cone.",
+      "Preserve blue-black nocturnal brick enclosure."
+    ]
+  }
+}

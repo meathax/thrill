@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - R3</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="66" r="43.5" fill="#242024" stroke="#0b090b" stroke-width="5"/>
+  <circle cx="64" cy="56" r="43.5" fill="url(#iron)" stroke="#0b090b" stroke-width="4"/>
+  <circle cx="64" cy="56" r="34" fill="url(#plate)" stroke="#b62228" stroke-width="3"/>
+  <path d="M51 111 L64 121 L77 111" fill="none" stroke="#e83e30" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.97 42.88L44.97 69.76 M44.97 42.88L53.75 42.88 M44.97 56.86L53.75 56.86 M53.75 42.88L56.29 43.57 M56.29 43.57L58.33 45.51 M58.33 45.51L59.46 48.31 M59.46 48.31L59.46 51.42 M59.46 51.42L58.33 54.23 M58.33 54.23L56.29 56.17 M56.29 56.17L53.75 56.86 M53.75 56.86L60.45 69.76 M68.64 46.76L71.00 44.10 M71.00 44.10L74.46 42.91 M74.46 42.91L78.09 43.51 M78.09 43.51L80.91 45.75 M80.91 45.75L82.17 49.01 M82.17 49.01L81.53 52.44 M81.53 52.44L79.16 55.10 M79.16 55.10L75.70 56.29 M75.74 56.35L79.47 57.58 M79.47 57.58L81.97 60.33 M81.97 60.33L82.56 63.84 M82.56 63.84L81.06 67.13 M81.06 67.13L77.89 69.28 M77.89 69.28L73.94 69.68 M73.94 69.68L70.31 68.23 M70.31 68.23L68.01 65.34" fill="none" stroke="#0b090b" stroke-width="14.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.97 42.88L44.97 69.76 M44.97 42.88L53.75 42.88 M44.97 56.86L53.75 56.86 M53.75 42.88L56.29 43.57 M56.29 43.57L58.33 45.51 M58.33 45.51L59.46 48.31 M59.46 48.31L59.46 51.42 M59.46 51.42L58.33 54.23 M58.33 54.23L56.29 56.17 M56.29 56.17L53.75 56.86 M53.75 56.86L60.45 69.76 M68.64 46.76L71.00 44.10 M71.00 44.10L74.46 42.91 M74.46 42.91L78.09 43.51 M78.09 43.51L80.91 45.75 M80.91 45.75L82.17 49.01 M82.17 49.01L81.53 52.44 M81.53 52.44L79.16 55.10 M79.16 55.10L75.70 56.29 M75.74 56.35L79.47 57.58 M79.47 57.58L81.97 60.33 M81.97 60.33L82.56 63.84 M82.56 63.84L81.06 67.13 M81.06 67.13L77.89 69.28 M77.89 69.28L73.94 69.68 M73.94 69.68L70.31 68.23 M70.31 68.23L68.01 65.34" fill="none" stroke="url(#chalk)" stroke-width="8.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

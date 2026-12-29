@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - R2</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <path d="M92 14 H34 Q20 14 18 32 L14 98 Q14 114 32 114 H106 Q118 114 114 96 L104 30 Q102 14 92 14 Z" fill="url(#iron)" stroke="#121014" stroke-width="5"/>
+  <path d="M92 14 H34 Q20 14 18 32 L14 98 Q14 114 32 114 H106 Q118 114 114 96 L104 30 Q102 14 92 14 Z" transform="translate(64 64) scale(0.84 0.86) translate(-64 -64)" fill="url(#plate)" stroke="#0b090b" stroke-width="3"/>
+  <path d="M41.51 52.48L41.51 85.76 M41.51 52.48L51.89 52.48 M41.51 69.79L51.89 69.79 M51.89 52.48L54.89 53.34 M54.89 53.34L57.30 55.74 M57.30 55.74L58.64 59.21 M58.64 59.21L58.64 63.06 M58.64 63.06L57.30 66.53 M57.30 66.53L54.89 68.93 M54.89 68.93L51.89 69.79 M51.89 69.79L59.80 85.76 M69.32 60.18L70.66 56.54 M70.66 56.54L73.23 53.83 M73.23 53.83L76.59 52.55 M76.59 52.55L80.12 52.91 M80.12 52.91L83.20 54.86 M83.20 54.86L85.28 58.05 M85.28 58.05L85.99 61.90 M85.99 61.90L85.21 65.74 M85.25 65.79L68.70 85.76 M68.70 85.76L86.49 85.76" fill="none" stroke="#0b090b" stroke-width="15.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M41.51 52.48L41.51 85.76 M41.51 52.48L51.89 52.48 M41.51 69.79L51.89 69.79 M51.89 52.48L54.89 53.34 M54.89 53.34L57.30 55.74 M57.30 55.74L58.64 59.21 M58.64 59.21L58.64 63.06 M58.64 63.06L57.30 66.53 M57.30 66.53L54.89 68.93 M54.89 68.93L51.89 69.79 M51.89 69.79L59.80 85.76 M69.32 60.18L70.66 56.54 M70.66 56.54L73.23 53.83 M73.23 53.83L76.59 52.55 M76.59 52.55L80.12 52.91 M80.12 52.91L83.20 54.86 M83.20 54.86L85.28 58.05 M85.28 58.05L85.99 61.90 M85.99 61.90L85.21 65.74 M85.25 65.79L68.70 85.76 M68.70 85.76L86.49 85.76" fill="none" stroke="url(#chalk)" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

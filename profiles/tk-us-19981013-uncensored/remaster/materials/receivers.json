@@ -1,0 +1,33 @@
+{
+ "schema_version": 1,
+ "pack_type": "gore_receivers",
+ "revision_key": "tk-us-19981013-uncensored",
+ "tick_hz": 30,
+ "unlisted_stage": "stone",
+ "stages": [
+  {"stage_id": 4, "arena_id": "slaughterhouse_of_flesh", "floor": "tile", "wall": "tile", "ceiling": "metal", "below": "water"},
+  {"stage_id": 5, "arena_id": "chamber_of_anguish", "floor": "stone", "wall": "stone", "ceiling": "stone", "below": "stone"},
+  {"stage_id": 6, "arena_id": "the_crematorium", "floor": "stone", "wall": "stone", "ceiling": "metal", "below": "stone"},
+  {"stage_id": 8, "arena_id": "the_lavatory", "floor": "tile", "wall": "tile", "ceiling": "stone", "below": "water"},
+  {"stage_id": 9, "arena_id": "insane_asylum", "floor": "fabric", "wall": "fabric", "ceiling": "fabric", "below": "fabric"},
+  {"stage_id": 10, "arena_id": "sewer_of_styx", "floor": "grate", "wall": "stone", "ceiling": "stone", "below": "water"},
+  {"stage_id": 11, "arena_id": "sinners_cell", "floor": "stone", "wall": "stone", "ceiling": "stone", "below": "stone"},
+  {"stage_id": 12, "arena_id": "homicide_avenue", "floor": "stone", "wall": "stone", "ceiling": "metal", "below": "water"},
+  {"stage_id": 13, "arena_id": "sacrificial_ruins", "floor": "stone", "wall": "stone", "ceiling": "stone", "below": "stone"},
+  {"stage_id": 14, "arena_id": "dantes_cage", "floor": "grate", "wall": "metal", "ceiling": "metal", "below": "stone"},
+  {"stage_id": 15, "arena_id": "practice", "floor": "tile", "wall": "tile", "ceiling": "tile", "below": "tile"}
+ ],
+ "costume": [
+  {"fighter": "Tormentor", "head": "leather", "chest": "leather", "arms": "skin", "hands": "leather", "legs": "leather", "feet": "leather"},
+  {"fighter": "Oddball", "head": "skin", "chest": "fabric", "arms": "fabric", "hands": "fabric", "legs": "fabric", "feet": "leather"},
+  {"fighter": "Dr. Faustus", "head": "skin", "chest": "fabric", "arms": "fabric", "hands": "skin", "legs": "fabric", "feet": "leather"},
+  {"fighter": "Belladonna", "head": "skin", "chest": "leather", "arms": "leather", "hands": "leather", "legs": "leather", "feet": "leather"},
+  {"fighter": "Marukka", "head": "skin", "chest": "leather", "arms": "skin", "hands": "skin", "legs": "skin", "feet": "skin"},
+  {"fighter": "The Imp", "head": "skin", "chest": "fabric", "arms": "skin", "hands": "skin", "legs": "metal", "feet": "metal"},
+  {"fighter": "Cletus", "head": "skin", "chest": "fabric", "arms": "skin", "hands": "skin", "legs": "fabric", "feet": "leather"},
+  {"fighter": "Judas", "head": "skin", "chest": "skin", "arms": "skin", "hands": "skin", "legs": "leather", "feet": "leather"},
+  {"fighter": "Violet", "head": "skin", "chest": "leather", "arms": "skin", "hands": "skin", "legs": "leather", "feet": "leather"},
+  {"fighter": "Mammoth", "head": "fabric", "chest": "fabric", "arms": "fabric", "hands": "skin", "legs": "fabric", "feet": "skin"},
+  {"fighter": "Cain", "head": "skin", "chest": "skin", "arms": "skin", "hands": "skin", "legs": "fabric", "feet": "leather"}
+ ]
+}

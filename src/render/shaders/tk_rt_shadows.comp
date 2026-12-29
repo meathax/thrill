@@ -1,0 +1,510 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+/*
+ * src/render/shaders/tk_rt_shadows.comp
+ *
+ * Thrill Kill Remaster M7 — Hardware Ray-Query Area-Light Shadows
+ *
+ * Implements:
+ *   1. Precision-scaled geometric-normal ray origin biasing (Wachter & Binder)
+ *      preserving tight foot contact shadows without universal large offsets.
+ *   2. Stratified angular area-light visibility sampling (R2 + concentric disk)
+ *      with budget of 1-2 base samples and adaptive extra samples on high-detail
+ *      casters/receivers (Sewer grate bars, hands, feet) and penumbra edges.
+ *   3. Exact alpha-cutout candidate evaluation via rayQueryProceedEXT +
+ *      rayQueryConfirmIntersectionEXT matching raster texture/palette versions
+ *      (perforated Sewer grates & chains; opaque BLAS ranges bypass candidate loop).
+ *   4. Contact-tight to distance-growing penumbra tracking (mean blocker distance).
+ *   5. Short-history per-light temporal filtering with instant hard-cut /
+ *      disappearing-limb invalidation and moving-blocker variance rejection.
+ *   6. Dual raw + filtered outputs for diagnostic comparison.
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float PI     = 3.14159265358979323846;
+const uint  INVALID_ID = 0xFFFFFFFFu;
+
+/* Instance flag bits (parity with src/remaster/tk_vk_rt.h) */
+const uint INST_FLAG_MOVING          = 1u << 0u;
+const uint INST_FLAG_HIGH_DETAIL     = 1u << 1u;
+const uint INST_FLAG_EXCLUDED_SHADOW = 1u << 2u; /* Blob/static shadow decals: never participate */
+
+/* Shadow metadata flag bits (bit 5 matches PIX_FLAG_BLOCKER_MOTION in tk_denoise_svgf.comp) */
+const uint SHADOW_FLAG_MOVING_BLOCKER = 1u << 0u;
+const uint SHADOW_FLAG_DISOCCLUDED    = 1u << 1u;
+const uint SHADOW_FLAG_BLOCKER_MOTION = 1u << 5u;
+
+/* Material flag bits */
+const uint MAT_FLAG_CUTOUT        = 1u << 0u;
+
+/* Push-constant flags */
+const uint PC_FLAG_RESET_HISTORY  = 1u << 0u;
+const uint PC_FLAG_FORCE_RAW      = 1u << 1u;
+
+/* Ray mask bits */
+const uint RAY_MASK_SHADOW             = 0x02u;
+const uint RAY_MASK_HIGH_DETAIL_SHADOW = 0x20u;
+
+struct RtInstanceDesc {
+    uvec4 ids;     /* x = instanceIdLo, y = instanceIdHi, z = firstGeomRange, w = flags */
+    uvec4 offsets; /* x = vertexBase, y = indexBase, z = defaultMaterialId, w = reserved */
+};
+
+struct RtGeomRangeDesc {
+    uvec4 data; /* x = firstIndex, y = materialId, z = alphaMode (0=opaque,1=cutout), w = reserved */
+};
+
+struct RtVertex {
+    vec4 posU;    /* xyz = local pos, w = uv.x */
+    vec4 normalV; /* xyz = local normal, w = uv.y */
+};
+
+struct RtMaterial {
+    vec4  baseColorRoughness; /* rgb = linear baseColor, a = roughness */
+    vec4  emissionMetallic;   /* rgb = emission, a = metallic */
+    vec4  wetnessCutoff;      /* x = wetness, y = alphaCutoff, z = reserved, w = reserved */
+    uvec4 texAndFlags;        /* x = textureIndex, y = flags, z = imageVersionLo, w = paletteVersionLo */
+};
+
+struct RtAreaLight {
+    vec4  posRadius;     /* xyz = world pos (or unused for dir), w = radius (or sin half-angle) */
+    vec4  dirMaxDist;    /* xyz = light dir, w = maxDistance */
+    vec4  colorIntensity;/* rgb = linear color, w = intensity */
+    uvec4 kindMask;      /* x = kind (0=sphere,1=disk,2=dir), y = shadowMask, z = lightId, w = flags */
+};
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uTlas;
+
+layout(std430, set = 0, binding = 1) readonly buffer InstanceBuffer {
+    RtInstanceDesc gInstances[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer GeomRangeBuffer {
+    RtGeomRangeDesc gGeomRanges[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer VertexBuffer {
+    RtVertex gVertices[];
+};
+
+layout(std430, set = 0, binding = 4) readonly buffer IndexBuffer {
+    uint gIndices[];
+};
+
+layout(std430, set = 0, binding = 5) readonly buffer MaterialBuffer {
+    RtMaterial gMaterials[];
+};
+
+layout(std430, set = 0, binding = 6) readonly buffer AreaLightBuffer {
+    RtAreaLight gLights[];
+};
+
+layout(set = 0, binding = 7) uniform sampler2D uTextures[];
+
+/* G-buffer & temporal history inputs */
+layout(set = 0, binding = 8)  uniform sampler2D  uGbufWorldPosDepth; /* xyz = worldPos, w = linearViewZ */
+layout(set = 0, binding = 9)  uniform sampler2D  uGbufGeomNormal;    /* xyz = geomNormal, w = detailReceiverFlag */
+layout(set = 0, binding = 10) uniform usampler2D uGbufInstanceId;    /* r = surfaceInstId, g = materialId */
+layout(set = 0, binding = 11) uniform sampler2D  uMotionVectors;     /* xy = pixel delta to prev pose */
+layout(set = 0, binding = 12) uniform sampler2D  uPrevShadowHistory; /* r = meanVis, g = m2, b = blockerDist, a = histLen */
+layout(set = 0, binding = 13) uniform usampler2D uPrevBlockerId;     /* r = prevBlockerInstId, g = prevSurfaceInstId, b = prevFlags, a = prevPenumbraBits */
+
+/* Dual outputs: filtered + NRD SIGMA raw (vis, blockerDist, penumbraRadius, motionFlag) & blocker IDs */
+layout(rgba16f,  set = 0, binding = 14) uniform writeonly image2D  uOutShadowFiltered;
+layout(rgba16f,  set = 0, binding = 15) uniform writeonly image2D  uOutShadowRaw;
+layout(rgba32ui, set = 0, binding = 16) uniform writeonly uimage2D uOutBlockerId;
+
+layout(push_constant) uniform ShadowPushConstants {
+    uvec2 resolution;
+    uint  frameIndex;
+    uint  lightIndex;
+    uint  baseSamples;
+    uint  detailExtraSamples;
+    uint  cutEpoch;
+    uint  prevCutEpoch;
+    uint  visiblePartsHash;
+    uint  prevVisiblePartsHash;
+    uint  flags;
+    float maxHistoryStatic;
+    float maxHistoryMoving;
+    float varianceRejectScale;
+} pc;
+
+/* Wachter & Binder (RT Gems Ch. 6): precision-scaled geometric-normal ray offset */
+vec3 offsetRayOrigin(vec3 p, vec3 n) {
+    const float originScale = 1.0 / 32.0;
+    const float floatScale  = 1.0 / 65536.0;
+    const float intScale    = 256.0;
+
+    ivec3 of_i = ivec3(intScale * n);
+    vec3 p_i = vec3(
+        intBitsToFloat(floatBitsToInt(p.x) + ((p.x < 0.0) ? -of_i.x : of_i.x)),
+        intBitsToFloat(floatBitsToInt(p.y) + ((p.y < 0.0) ? -of_i.y : of_i.y)),
+        intBitsToFloat(floatBitsToInt(p.z) + ((p.z < 0.0) ? -of_i.z : of_i.z))
+    );
+    return vec3(
+        (abs(p.x) < originScale) ? (p.x + floatScale * n.x) : p_i.x,
+        (abs(p.y) < originScale) ? (p.y + floatScale * n.y) : p_i.y,
+        (abs(p.z) < originScale) ? (p.z + floatScale * n.z) : p_i.z
+    );
+}
+
+void buildOnb(vec3 n, out vec3 t, out vec3 b) {
+    float s = (n.z >= 0.0) ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float bb = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * bb, -s * n.x);
+    b = vec3(bb, s + n.y * n.y * a, -n.y);
+}
+
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+vec2 r2StratifiedSample(uvec2 pix, uint frame, uint sampleIdx) {
+    uint seed = pcgHash(pix.x + pcgHash(pix.y + pcgHash(frame * 17u + 13u)));
+    float jx = float(seed & 0xFFFFu) / 65536.0;
+    float jy = float((seed >> 16u) & 0xFFFFu) / 65536.0;
+    const float a1 = 0.7548776662466927;
+    const float a2 = 0.5698402909980532;
+    float n = float(sampleIdx + 1u);
+    return fract(vec2(jx + a1 * n, jy + a2 * n));
+}
+
+vec2 concentricSampleDisk(vec2 u) {
+    vec2 s = 2.0 * u - 1.0;
+    if (s.x == 0.0 && s.y == 0.0) {
+        return vec2(0.0);
+    }
+    float r;
+    float theta;
+    if (abs(s.x) > abs(s.y)) {
+        r = s.x;
+        theta = (PI * 0.25) * (s.y / s.x);
+    } else {
+        r = s.y;
+        theta = (PI * 0.5) - (PI * 0.25) * (s.x / s.y);
+    }
+    return vec2(r * cos(theta), r * sin(theta));
+}
+
+/* Alpha-cutout candidate evaluation (perforated Sewer grates, chains, fences). */
+bool evaluateCutoutCandidate(rayQueryEXT rq) {
+    uint customIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+    uint geomIdx   = rayQueryGetIntersectionGeometryIndexEXT(rq, false);
+    uint primIdx   = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+    vec2 bary      = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+
+    RtInstanceDesc inst = gInstances[customIdx];
+    if ((inst.ids.w & INST_FLAG_EXCLUDED_SHADOW) != 0u) {
+        return false;
+    }
+    RtGeomRangeDesc rng = gGeomRanges[inst.ids.z + geomIdx];
+    RtMaterial mat      = gMaterials[rng.data.y];
+
+    if ((mat.texAndFlags.y & MAT_FLAG_CUTOUT) == 0u || mat.texAndFlags.x == INVALID_ID) {
+        return true;
+    }
+
+    uint baseIdx = inst.offsets.y + rng.data.x + primIdx * 3u;
+    uint i0 = inst.offsets.x + gIndices[baseIdx + 0u];
+    uint i1 = inst.offsets.x + gIndices[baseIdx + 1u];
+    uint i2 = inst.offsets.x + gIndices[baseIdx + 2u];
+
+    vec2 uv0 = vec2(gVertices[i0].posU.w, gVertices[i0].normalV.w);
+    vec2 uv1 = vec2(gVertices[i1].posU.w, gVertices[i1].normalV.w);
+    vec2 uv2 = vec2(gVertices[i2].posU.w, gVertices[i2].normalV.w);
+    float w = 1.0 - bary.x - bary.y;
+    vec2 uv = uv0 * w + uv1 * bary.x + uv2 * bary.y;
+
+    float alpha = textureLod(uTextures[nonuniformEXT(mat.texAndFlags.x)], uv, 0.0).a;
+    return alpha >= mat.wetnessCutoff.y;
+}
+
+struct ShadowTraceSample {
+    bool  occluded;
+    float blockerDist;
+    uint  blockerInstId;
+    bool  isMoving;
+    bool  isHighDetail;
+};
+
+ShadowTraceSample traceShadowRay(vec3 origin, vec3 dir, float tMax, uint cullMask) {
+    ShadowTraceSample res;
+    res.occluded      = false;
+    res.blockerDist   = 0.0;
+    res.blockerInstId = 0u;
+    res.isMoving      = false;
+    res.isHighDetail  = false;
+
+    rayQueryEXT rq;
+    /* Do NOT set gl_RayFlagsOpaqueEXT so cutout BLAS ranges evaluate alpha masks. */
+    rayQueryInitializeEXT(rq, uTlas, gl_RayFlagsNoneEXT, cullMask, origin, 0.0, dir, tMax);
+
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            if (evaluateCutoutCandidate(rq)) {
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+    }
+
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+        uint customIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
+        RtInstanceDesc inst = gInstances[customIdx];
+        res.occluded      = true;
+        res.blockerDist   = rayQueryGetIntersectionTEXT(rq, true);
+        res.blockerInstId = inst.ids.x;
+        res.isMoving      = (inst.ids.w & INST_FLAG_MOVING) != 0u;
+        res.isHighDetail  = (inst.ids.w & INST_FLAG_HIGH_DETAIL) != 0u;
+    }
+    return res;
+}
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    if (pix.x >= pc.resolution.x || pix.y >= pc.resolution.y) {
+        return;
+    }
+
+    ivec2 ipix = ivec2(pix);
+    vec4 posDepth = texelFetch(uGbufWorldPosDepth, ipix, 0);
+    if (posDepth.w <= 0.0) {
+        imageStore(uOutShadowFiltered, ipix, vec4(1.0, 0.0, 0.0, 0.0));
+        imageStore(uOutShadowRaw,      ipix, vec4(1.0, 0.0, 0.0, 0.0));
+        imageStore(uOutBlockerId,      ipix, uvec4(0u, 0u, 0u, 0u));
+        return;
+    }
+
+    vec4 gnPack   = texelFetch(uGbufGeomNormal, ipix, 0);
+    vec3 geomN    = normalize(gnPack.xyz);
+    bool isDetailReceiver = (gnPack.w > 0.5);
+    uvec2 idPack  = texelFetch(uGbufInstanceId, ipix, 0).rg;
+    uint surfaceInstId = idPack.x;
+
+    RtAreaLight light = gLights[pc.lightIndex];
+    vec3 rayOrigin = offsetRayOrigin(posDepth.xyz, geomN);
+
+    vec3  centerDir;
+    float centerDist;
+    float angularRadius;
+    uint  lightKind     = light.kindMask.x;
+    uint  requestedMask = (light.kindMask.y != 0u) ? light.kindMask.y : RAY_MASK_SHADOW;
+    uint  cullMask      = requestedMask & (RAY_MASK_SHADOW | RAY_MASK_HIGH_DETAIL_SHADOW);
+    if (cullMask == 0u) {
+        cullMask = RAY_MASK_SHADOW;
+    }
+
+    if (lightKind == 2u) {
+        centerDir     = normalize(-light.dirMaxDist.xyz);
+        centerDist    = light.dirMaxDist.w;
+        angularRadius = clamp(light.posRadius.w, 0.0, 0.5);
+    } else {
+        vec3 toLight = light.posRadius.xyz - rayOrigin;
+        centerDist = length(toLight);
+        if (centerDist <= 1e-4 || centerDist > light.dirMaxDist.w) {
+            float v = (centerDist <= 1e-4) ? 1.0 : 0.0;
+            imageStore(uOutShadowFiltered, ipix, vec4(v, 0.0, 0.0, 1.0));
+            imageStore(uOutShadowRaw,      ipix, vec4(v, 0.0, 0.0, 0.0));
+            imageStore(uOutBlockerId,      ipix, uvec4(0u, surfaceInstId, 0u, 0u));
+            return;
+        }
+        centerDir     = toLight / centerDist;
+        angularRadius = atan(light.posRadius.w, centerDist);
+    }
+
+    if (dot(geomN, centerDir) < -sin(angularRadius)) {
+        imageStore(uOutShadowFiltered, ipix, vec4(0.0, 0.0, 0.0, 1.0));
+        imageStore(uOutShadowRaw,      ipix, vec4(0.0, 0.0, 0.0, 0.0));
+        imageStore(uOutBlockerId,      ipix, uvec4(0u, surfaceInstId, 0u, 0u));
+        return;
+    }
+
+    vec3 lightT, lightB;
+    buildOnb(centerDir, lightT, lightB);
+
+    uint baseN   = max(1u, pc.baseSamples);
+    uint targetN = baseN + (isDetailReceiver ? pc.detailExtraSamples : 0u);
+
+    uint  litCount           = 0u;
+    uint  occCount           = 0u;
+    uint  blockerHitCount    = 0u;
+    float blockerDistSum     = 0.0;
+    float nearestBlockerDist = 1e30;
+    uint  nearestBlockerId   = 0u;
+    bool  hitMovingBlocker   = false;
+    bool  hitHighDetail      = false;
+
+    for (uint s = 0u; s < targetN; ++s) {
+        vec2 xi   = r2StratifiedSample(pix, pc.frameIndex, s);
+        vec2 disk = concentricSampleDisk(xi);
+
+        vec3  sDir;
+        float sTmax;
+        if (lightKind == 2u) {
+            float sinR = clamp(light.posRadius.w, 0.0, 0.5);
+            sDir  = normalize(centerDir + lightT * (disk.x * sinR) + lightB * (disk.y * sinR));
+            sTmax = light.dirMaxDist.w;
+        } else {
+            vec3 lightPt = light.posRadius.xyz +
+                           lightT * (disk.x * light.posRadius.w) +
+                           lightB * (disk.y * light.posRadius.w);
+            vec3 diff = lightPt - rayOrigin;
+            sTmax = length(diff);
+            sDir  = (sTmax > 1e-5) ? (diff / sTmax) : centerDir;
+        }
+
+        if (dot(sDir, geomN) <= 0.0) {
+            ++occCount;
+            continue;
+        }
+
+        ShadowTraceSample hit = traceShadowRay(rayOrigin, sDir, max(0.0, sTmax - 1e-4), cullMask);
+        if (hit.occluded) {
+            ++occCount;
+            ++blockerHitCount;
+            blockerDistSum += hit.blockerDist;
+            hitMovingBlocker = hitMovingBlocker || hit.isMoving;
+            hitHighDetail    = hitHighDetail || hit.isHighDetail;
+            if (hit.blockerDist < nearestBlockerDist) {
+                nearestBlockerDist = hit.blockerDist;
+                nearestBlockerId   = hit.blockerInstId;
+            }
+        } else {
+            ++litCount;
+        }
+    }
+
+    /* Adaptive extra samples on bars/hands/feet or partial penumbra edges */
+    bool partialPenumbra = (litCount > 0u && occCount > 0u);
+    if (!isDetailReceiver && (hitHighDetail || partialPenumbra) && pc.detailExtraSamples > 0u) {
+        uint extraEnd = targetN + pc.detailExtraSamples;
+        for (uint s = targetN; s < extraEnd; ++s) {
+            vec2 xi   = r2StratifiedSample(pix, pc.frameIndex, s);
+            vec2 disk = concentricSampleDisk(xi);
+
+            vec3  sDir;
+            float sTmax;
+            if (lightKind == 2u) {
+                float sinR = clamp(light.posRadius.w, 0.0, 0.5);
+                sDir  = normalize(centerDir + lightT * (disk.x * sinR) + lightB * (disk.y * sinR));
+                sTmax = light.dirMaxDist.w;
+            } else {
+                vec3 lightPt = light.posRadius.xyz +
+                               lightT * (disk.x * light.posRadius.w) +
+                               lightB * (disk.y * light.posRadius.w);
+                vec3 diff = lightPt - rayOrigin;
+                sTmax = length(diff);
+                sDir  = (sTmax > 1e-5) ? (diff / sTmax) : centerDir;
+            }
+
+            if (dot(sDir, geomN) <= 0.0) {
+                ++occCount;
+                continue;
+            }
+
+            ShadowTraceSample hit = traceShadowRay(rayOrigin, sDir, max(0.0, sTmax - 1e-4), cullMask);
+            if (hit.occluded) {
+                ++occCount;
+                ++blockerHitCount;
+                blockerDistSum += hit.blockerDist;
+                hitMovingBlocker = hitMovingBlocker || hit.isMoving;
+                if (hit.blockerDist < nearestBlockerDist) {
+                    nearestBlockerDist = hit.blockerDist;
+                    nearestBlockerId   = hit.blockerInstId;
+                }
+            } else {
+                ++litCount;
+            }
+        }
+        targetN = extraEnd;
+    }
+
+    float rawVis         = float(litCount) / float(targetN);
+    float blockerDist    = (blockerHitCount > 0u) ? (blockerDistSum / float(blockerHitCount)) : 0.0;
+    float penumbraRadius = (blockerHitCount > 0u) ? (blockerDist * tan(angularRadius)) : 0.0;
+
+    /* Short-history per-light temporal filtering with hard-cut & moving-blocker rejection */
+    vec2  motion   = texelFetch(uMotionVectors, ipix, 0).xy;
+    ivec2 prevPix  = ivec2(round(vec2(ipix) + motion));
+    bool  inBounds = prevPix.x >= 0 && prevPix.y >= 0 &&
+                     prevPix.x < int(pc.resolution.x) && prevPix.y < int(pc.resolution.y);
+
+    bool hardReset = !inBounds ||
+                     ((pc.flags & (PC_FLAG_RESET_HISTORY | PC_FLAG_FORCE_RAW)) != 0u) ||
+                     (pc.cutEpoch != pc.prevCutEpoch) ||
+                     (pc.visiblePartsHash != pc.prevVisiblePartsHash);
+
+    bool  stationaryReceiver    = (dot(motion, motion) < 0.25);
+    bool  movingBlockerDetected = hitMovingBlocker;
+    bool  disoccluded           = hardReset;
+
+    float outVis      = rawVis;
+    float outM2       = rawVis * rawVis;
+    float outDist     = blockerDist;
+    float outPenumbra = penumbraRadius;
+    float outHistLen  = 1.0;
+
+    if (!hardReset) {
+        vec4  prevHist = texelFetch(uPrevShadowHistory, prevPix, 0);
+        uvec4 prevIds  = texelFetch(uPrevBlockerId, prevPix, 0);
+        bool  sameSurface = (prevIds.y == surfaceInstId) && (prevHist.a > 0.5);
+        bool  prevBlockerWasMoving = (prevIds.z & SHADOW_FLAG_MOVING_BLOCKER) != 0u;
+
+        if (sameSurface) {
+            float prevMean  = prevHist.r;
+            float prevM2    = prevHist.g;
+            float prevVar   = max(0.0, prevM2 - prevMean * prevMean);
+            float prevSigma = sqrt(prevVar + 1e-4);
+            float visDiff   = abs(rawVis - prevMean);
+            float distDiff  = abs(blockerDist - prevHist.b);
+            bool  blockerSwitched = (prevIds.x != nearestBlockerId);
+
+            movingBlockerDetected =
+                hitMovingBlocker ||
+                prevBlockerWasMoving ||
+                (stationaryReceiver && blockerSwitched && visDiff > 0.10);
+
+            bool distJump =
+                movingBlockerDetected &&
+                (distDiff > max(0.15, 0.25 * max(blockerDist, prevHist.b)));
+
+            bool movingReject =
+                (blockerSwitched && visDiff > 0.12) ||
+                (movingBlockerDetected && visDiff > max(0.12, pc.varianceRejectScale * prevSigma)) ||
+                distJump ||
+                (visDiff > max(0.35, pc.varianceRejectScale * prevSigma * 1.5));
+
+            if (movingReject) {
+                disoccluded = true;
+            } else {
+                float maxHist = movingBlockerDetected
+                                    ? min(pc.maxHistoryMoving, 2.0)
+                                    : pc.maxHistoryStatic;
+                outHistLen    = min(prevHist.a + 1.0, max(1.0, maxHist));
+                float alpha   = 1.0 / outHistLen;
+                outVis        = mix(prevMean, rawVis, alpha);
+                outM2         = mix(prevM2, rawVis * rawVis, alpha);
+                outDist       = mix(prevHist.b, blockerDist, alpha);
+                outPenumbra   = mix(uintBitsToFloat(prevIds.w), penumbraRadius, alpha);
+            }
+        } else {
+            disoccluded = true;
+        }
+    }
+
+    uint outFlags = 0u;
+    if (hitMovingBlocker)      outFlags |= SHADOW_FLAG_MOVING_BLOCKER;
+    if (disoccluded)           outFlags |= SHADOW_FLAG_DISOCCLUDED;
+    if (movingBlockerDetected) outFlags |= SHADOW_FLAG_BLOCKER_MOTION;
+
+    /* Always write NRD SIGMA raw shadow visibility, blocker distance, penumbra width & motion flag */
+    imageStore(uOutShadowRaw,      ipix, vec4(rawVis, blockerDist, penumbraRadius, movingBlockerDetected ? 1.0 : 0.0));
+    imageStore(uOutShadowFiltered, ipix, vec4(outVis, outM2, outDist, outHistLen));
+    imageStore(uOutBlockerId,      ipix, uvec4(nearestBlockerId, surfaceInstId, outFlags, floatBitsToUint(outPenumbra)));
+}

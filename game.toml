@@ -1,0 +1,146 @@
+# Thrill Kill (USA) [SLUS-00752] — Full Uncensored (1998-10-13 14:57:08 UTC)
+# Internal title key: tk-us-19981013-uncensored
+# Verified against work/uncensored-probe/disc-profile-uncensored.json and
+# directly scanned binaries (single_bin 14-track layout, 625,982,448 bytes).
+
+[game]
+name = "Thrill Kill"
+id = "SLUS-00752"
+players = 4             # 3-4 players through an SCPH-1070 multitap in Port 1
+exe = "disc/SLUS_007.52"
+disc = "disc/game.cue"
+load_address = "0x801A0000"
+entry_pc = "0x801B1F34"
+text_size = "0x00047000"
+stack_base = "0x801FFFF0"
+
+# Digests match the verified single-BIN 14-track disc image (625,982,448 bytes).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "game.bin"
+cue_name = "game.cue"
+boot_exe = "SLUS_007.52"
+known_sizes = [625982448]
+known_md5 = [
+  "f9f011d10d45fecd677d4b8e18bad952",
+]
+known_sha1 = [
+  "c8ab0902d4bb4a57da905370140362653c4abf27",
+]
+known_crc32 = [
+  "3033a172",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "build/generated/game"
+strict = true
+# Verified function-entry hook sites for SLUS_007.52 (7) and GAME.EXE (22),
+# covering runtime plugins (widescreen, prompt VRAM, runtime hooks, motion
+# presentation provider) and Remaster M1/M3 geometry/loader capture boundaries.
+mod_function_entry_funcs = [
+  # SLUS_007.52 (load 0x801A0000, text 0x47000, entry 0x801B1F34)
+  "0x801B1F34",   # SLUS_007.52 entry
+  "0x801B2000",   # SLUS_007.52 DoExecute / Exec(A0:0x43) BIOS stub
+  "0x801B60D0",   # SLUS_007.52 PsyQ _ot_c (DMA2 OT kick, $a0 = ot_head)
+  "0x801A1D00",   # SLUS_007.52 show_still ($a0 = file_id)
+  "0x801AEAD8",   # SLUS_007.52 play_movie ($a0 = movie_idx)
+  "0x801ADB08",   # SLUS_007.52 loading_banner ($a0 = show, $a1 = banner)
+  "0x801B4668",   # SLUS_007.52 PsyQ LoadImage ($a0 = rect, $a1 = src)
+
+  # GAME.EXE (load 0x80010000, text 0x8F800, entry 0x800665E0)
+  "0x800665E0",   # GAME.EXE entry
+  "0x800799C8",   # GAME.EXE DoExecute / Exec(A0:0x43) BIOS stub
+  "0x80079BF8",   # GAME.EXE byte-copy memcpy (PRACTICE.BIN & K*.BIN loaders)
+  "0x8007D148",   # GAME.EXE PsyQ _ot_c (DMA2 OT kick, $a0 = ot_head)
+  "0x8007BA28",   # GAME.EXE PsyQ DrawOTag
+  "0x80063820",   # GAME.EXE loading_banner (LOADING.PSX / MATCH.PSX loader; 0x80063A20 is mid-func)
+  "0x80020718",   # GAME.EXE draw_pause_menu ("GAME PAUSED" modal drawer)
+  "0x8006A0A0",   # GAME.EXE game_vsync_callback
+  "0x80066068",   # GAME.EXE game_joydrv_poll_combat
+  "0x80069608",   # GAME.EXE game_frame_begin
+  "0x80069A90",   # GAME.EXE game_frame_present
+  "0x8006AC10",   # GAME.EXE game_camera_setup_proj
+  "0x8006A9A4",   # GAME.EXE game_render_object
+  "0x800787C4",   # GAME.EXE render_mesh_master
+  "0x8006B28C",   # GAME.EXE game_init_screen_mode
+  "0x80079604",   # GAME.EXE build_bone_matrix (world/view limb matrices)
+  "0x80076954",   # GAME.EXE tri_POLY_G3 (804-byte pre-cull emitter)
+  "0x80076C78",   # GAME.EXE tri_POLY_FT3 (804-byte pre-cull emitter)
+  "0x800784A0",   # GAME.EXE tri_POLY_GT3 (804-byte pre-cull emitter)
+  "0x80016650",   # GAME.EXE kill_loader (K*.BIN -> 0x800EEC90)
+  "0x8001BD34",   # GAME.EXE practice_loader (PRACTICE.BIN -> 0x800EEC90)
+  "0x80025E58",   # GAME.EXE kill_dispatcher (finisher overlay dispatch)
+]
+
+[runtime]
+window_title = "Thrill Kill"
+memcard_dir = "saves"
+openbios = true
+overlay_cache = true
+
+[video]
+renderer = "opengl"
+# Default 16:9 wide presentation with instant 4:3 toggle via PC Settings or
+# `--aspect-ratio 4:3` (Original presentation stays strictly 4:3).
+aspect_ratio = "16:9"
+internal_resolution = "4x"
+geometry_correction = true
+perspective_texturing = true
+pgxp_preserve_projection = true
+pgxp_cpu_mode = true
+pgxp_depth_buffer = true
+pgxp_color_correction = true
+pgxp_seam = "fine"
+texture_filtering = "stable"
+texture_lod = "mipmap"
+anisotropic_filtering = 16
+dithering = "off"
+upscaler = "fsr1"
+fsr_sharpness = 62
+fmv_filter = "bicubic"
+fmv_chroma_smoothing = true
+accurate_blending = true
+
+[widescreen]
+# Fully 3D fights: frames that project vertices through the GTE widen cleanly,
+# while 2D menus, warning screens, logos, and STR movies remain 4:3.
+native_wide = true
+gte_game_mode = true
+
+[widescreen.cull]
+# Verified 12 X-rejection branches across GAME.EXE's three 804-byte preallocated
+# triangle emitters (POLY_G3 @ 0x80076954, POLY_FT3 @ 0x80076C78, POLY_GT3 @
+# 0x800784A0). All three load g_screen_width from 0x8009F7A8 and compare
+# (SX << 16) against +-(W << 15). Each polygon owns a preallocated packet so
+# keeping off-screen triangles cannot overflow the OT; the GPU clips them.
+# Primary-loop sites carry live delay slots executed on fallthrough.
+# Identity at 4:3; widened only when wide projection is active.
+branch_keep_sites = [
+  "0x80076A60", "0x80076A8C", "0x80076B94", "0x80076BBC",   # POLY_G3  (0x80076954)
+  "0x80076D84", "0x80076DB0", "0x80076EB8", "0x80076EE0",   # POLY_FT3 (0x80076C78)
+  "0x800785AC", "0x800785D8", "0x800786E0", "0x80078708",   # POLY_GT3 (0x800784A0)
+]
+
+[controller]
+default_mode = "digital"
+lock_mode = true
+multitap = true
+multitap_port = 1
+multitap_analog = false
+select_shortcuts = false      # L1 is Block: Select with it must not speed the game up
+
+# The engine's 180 ms makes a blow sound late. 100 still covers a picture that
+# comes 60 ms late; 70 runs dry there.
+[audio]
+buffer_ms = 100
+
+# Online / runtime mount gate: 14-track CUE with Track 02 PREGAP 00:02:00.
+# C++ runtime (recomp-image-core cue_sheet.cpp + disc_toc_fingerprint.h) counts
+# Track 02's 150-frame virtual PREGAP (leadout=266299, t=2 start=125766 pregap=125616)
+# yielding 26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222.
+# (Note: probe_disc.py omits virtual PREGAP -> 7bfb31004066e2fce4a098901d794a4407157faffbbb36a8ddc070e7aee68b47.)
+[netplay]
+require_cue = true
+required_tracks = 14
+required_disc_fp = "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222"

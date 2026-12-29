@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - View</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="50" fill="#050507" stroke="#ffffff" stroke-width="7"/>
+  <path d="M42.24 44.80L71.68 44.80 M42.24 44.80L42.24 71.68 M42.24 71.68L55.04 71.68 M71.68 44.80L71.68 57.60 M57.60 60.16L85.76 60.16 M85.76 60.16L85.76 84.48 M85.76 84.48L57.60 84.48 M57.60 84.48L57.60 60.16" fill="none" stroke="#0b090b" stroke-width="13.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M42.24 44.80L71.68 44.80 M42.24 44.80L42.24 71.68 M42.24 71.68L55.04 71.68 M71.68 44.80L71.68 57.60 M57.60 60.16L85.76 60.16 M85.76 60.16L85.76 84.48 M85.76 84.48L57.60 84.48 M57.60 84.48L57.60 60.16" fill="none" stroke="#ffffff" stroke-width="7.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

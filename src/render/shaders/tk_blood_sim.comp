@@ -1,0 +1,534 @@
+#version 460
+/*
+ * tk_blood_sim.comp — Thrill Kill Remaster (M9)
+ * Fixed-step (1/120 s) GPU particle, tapering mesh ribbon, and rigid fragment
+ * simulation with tension-based ribbon breakup, swept segment collision against
+ * arena triangles + perforated grate openings + moving limb capsules, and
+ * atomic indirect draw compaction.
+ *
+ * Target: Vulkan 1.3 SPIR-V (`glslc --target-env=vulkan1.3`)
+ * Hard caps: 16,384 drops (NEVER in TLAS), 256 ribbons, 64 rigid fragments.
+ */
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+const uint TK_PASS_SIM_DROPS      = 0u;
+const uint TK_PASS_SIM_RIBBONS    = 1u;
+const uint TK_PASS_SIM_FRAGMENTS  = 2u;
+const uint TK_PASS_RESET_INDIRECT = 3u;
+
+const uint TK_DROP_KIND_CORE_BEAD       = 0u;
+const uint TK_DROP_KIND_STRETCHED_DROP  = 1u;
+const uint TK_DROP_KIND_SATELLITE_SPECK = 2u;
+const uint TK_DROP_KIND_FINE_MIST       = 3u;
+const uint TK_DROP_KIND_LEDGE_DRIP      = 4u;
+
+const uint TK_SURFACE_PERFORATED_GRATE  = 3u;
+const uint TK_RIBBON_NODES              = 12u;
+const uint TK_MAX_SURFACE_HITS          = 4096u;
+
+layout(push_constant) uniform TkBloodSimParams {
+    float dt;
+    float gravity_y;
+    float drag_coeff;
+    float pin_thickness;
+    uint  sim_step;
+    uint  guest_blood_enabled;
+    uint  max_drops;
+    uint  max_ribbons;
+    uint  max_fragments;
+    uint  tri_count;
+    uint  limb_count;
+    uint  pressure_level;
+    uint  pass_mode;
+    uint  _pad0;
+    uint  _pad1;
+    uint  _pad2;
+} pc;
+
+struct GpuBloodDrop {
+    vec4  pos_radius;      /* xyz = current pos, w = radius */
+    vec4  prev_pos_vol;    /* xyz = previous pos, w = liquid volume */
+    vec4  vel_stretch;     /* xyz = velocity, w = stretch aspect */
+    vec4  age_max_spin;    /* x = age, y = max_age, z = spin_angle, w = spin_vel */
+    uvec4 meta;            /* x = active, y = kind, z = owner_slot, w = seed_lo */
+};
+
+struct GpuBloodRibbon {
+    vec4  nodes[TK_RIBBON_NODES];      /* xyz = pos, w = radius */
+    vec4  prev_nodes[TK_RIBBON_NODES]; /* xyz = prev_pos, w = pad */
+    vec4  vel[TK_RIBBON_NODES];        /* xyz = vel, w = pad */
+    vec4  params;                      /* x = age, y = max_age, z = rest_seg_len, w = tension_limit */
+    uvec4 meta;                        /* x = active, y = node_count, z = owner_slot, w = seed_lo */
+};
+
+struct GpuBloodFragment {
+    vec4  pos_radius;      /* xyz = pos, w = radius */
+    vec4  prev_pos_mass;   /* xyz = prev_pos, w = mass */
+    vec4  vel_age;         /* xyz = vel, w = age */
+    vec4  rot_quat;        /* xyzw = unit quat (x,y,z,w) */
+    vec4  prev_rot_quat;
+    vec4  ang_vel_max_age; /* xyz = ang_vel, w = max_age */
+    uvec4 meta;            /* x = active, y = sleeping, z = actor_part, w = seed_lo */
+};
+
+struct GpuCollisionTri {
+    vec4  v0_rec;          /* xyz = v0, w = uintBitsToFloat(receiver_id) */
+    vec4  v1_grp;          /* xyz = v1, w = uintBitsToFloat(face_group_id) */
+    vec4  v2_kind;         /* xyz = v2, w = uintBitsToFloat(surface_kind) */
+    vec4  norm_pitch;      /* xyz = unit normal, w = grate_bar_pitch */
+    vec4  grate_u_width;   /* xyz = grate bar axis U, w = grate_bar_width */
+    vec4  grout_ledge;     /* x = grout_u, y = grout_v, z = uintBitsToFloat(ledge_mask), w = two_sided */
+};
+
+struct GpuLimbProxy {
+    vec4  p_a_radius;      /* xyz = p_a, w = radius */
+    vec4  p_b_pad;         /* xyz = p_b, w = 0 */
+    uvec4 meta;            /* x = actor_slot, y = spawn_gen, z = part_id, w = active */
+};
+
+struct GpuSurfaceHit {
+    vec4  pos_volume;      /* xyz = hit world pos, w = liquid volume */
+    vec4  normal_speed;    /* xyz = hit surface normal, w = impact speed */
+    vec4  vel_seed;        /* xyz = incoming vel, w = uintBitsToFloat(seed) */
+    uvec4 ids;             /* x = receiver_id, y = face_group_id, z = surface_kind, w = flags */
+};
+
+/* VkDrawIndirectCommand layout (4 uints). */
+struct DrawIndirectCmd {
+    uint vertexCount;
+    uint instanceCount;
+    uint firstVertex;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) buffer DropBuffer {
+    GpuBloodDrop drops[];
+};
+
+layout(std430, set = 0, binding = 1) buffer RibbonBuffer {
+    GpuBloodRibbon ribbons[];
+};
+
+layout(std430, set = 0, binding = 2) buffer FragmentBuffer {
+    GpuBloodFragment fragments[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer CollisionTriBuffer {
+    GpuCollisionTri tris[];
+};
+
+layout(std430, set = 0, binding = 4) readonly buffer LimbProxyBuffer {
+    GpuLimbProxy limbs[];
+};
+
+layout(std430, set = 0, binding = 5) buffer SurfaceHitQueue {
+    uint          hit_count;
+    uint          grate_gaps_passed;
+    uint          ribbons_broken;
+    uint          drop_alloc_cursor;
+    GpuSurfaceHit hits[TK_MAX_SURFACE_HITS];
+};
+
+layout(std430, set = 0, binding = 6) buffer IndirectAndCompactionBuffer {
+    DrawIndirectCmd draw_drops;     /* Airborne drops: NEVER submitted to TLAS! */
+    DrawIndirectCmd draw_ribbons;
+    DrawIndirectCmd draw_fragments; /* Large rigid fragments only */
+    uint            compact_drop_indices[];
+};
+
+uint hash_u32(uint x) {
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float rand_signed(inout uint state) {
+    state = hash_u32(state + 0x9E3779B9u);
+    return (float(state & 0x00FFFFFFu) / 16777216.0) * 2.0 - 1.0;
+}
+
+vec4 quat_mul(vec4 a, vec4 b) {
+    return vec4(
+        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    );
+}
+
+bool intersect_segment_tri(vec3 p0,
+                           vec3 p1,
+                           GpuCollisionTri ct,
+                           out float out_t,
+                           out vec3 out_pos,
+                           out vec3 out_norm,
+                           out bool out_grate_gap) {
+    out_grate_gap = false;
+    vec3 v0 = ct.v0_rec.xyz;
+    vec3 v1 = ct.v1_grp.xyz;
+    vec3 v2 = ct.v2_kind.xyz;
+    vec3 n  = ct.norm_pitch.xyz;
+    vec3 d  = p1 - p0;
+
+    float ndotd = dot(n, d);
+    bool two_sided = (ct.grout_ledge.w > 0.5);
+    if (!two_sided && ndotd >= -1e-6) {
+        return false;
+    }
+
+    vec3 e1 = v1 - v0;
+    vec3 e2 = v2 - v0;
+    vec3 pvec = cross(d, e2);
+    float det = dot(e1, pvec);
+    if (abs(det) < 1e-7) {
+        return false;
+    }
+    float inv_det = 1.0 / det;
+    vec3 tvec = p0 - v0;
+    float u = dot(tvec, pvec) * inv_det;
+    if (u < -1e-4 || u > 1.0001) {
+        return false;
+    }
+    vec3 qvec = cross(tvec, e1);
+    float v = dot(d, qvec) * inv_det;
+    if (v < -1e-4 || (u + v) > 1.0001) {
+        return false;
+    }
+    float t = dot(e2, qvec) * inv_det;
+    if (t < 0.0 || t > 1.0) {
+        return false;
+    }
+
+    vec3 hit_p = p0 + d * t;
+    uint surface_kind = floatBitsToUint(ct.v2_kind.w);
+    float pitch = ct.norm_pitch.w;
+    float bar_w = ct.grate_u_width.w;
+
+    /* Perforated grate test: open gap lets drop pass straight through to far receiver! */
+    if (surface_kind == TK_SURFACE_PERFORATED_GRATE && pitch > 1e-4 && bar_w > 0.0 && bar_w < pitch) {
+        float u_coord = dot(hit_p - v0, ct.grate_u_width.xyz);
+        float nearest_bar = round(u_coord / pitch) * pitch;
+        if (abs(u_coord - nearest_bar) > 0.5 * bar_w) {
+            out_grate_gap = true;
+            return false;
+        }
+    }
+
+    out_t = t;
+    out_pos = hit_p;
+    out_norm = (ndotd <= 0.0) ? n : -n;
+    return true;
+}
+
+bool intersect_segment_capsule(vec3 p0, vec3 p1, GpuLimbProxy lp, out float out_t, out vec3 out_pos, out vec3 out_norm) {
+    vec3 a = lp.p_a_radius.xyz;
+    vec3 b = lp.p_b_pad.xyz;
+    vec3 ab = b - a;
+    float ab2 = max(dot(ab, ab), 1e-6);
+    float r = max(lp.p_a_radius.w, 0.01);
+    float r2 = r * r;
+
+    for (int s = 0; s <= 6; ++s) {
+        float t = float(s) / 6.0;
+        vec3 p = mix(p0, p1, t);
+        float k = clamp(dot(p - a, ab) / ab2, 0.0, 1.0);
+        vec3 closest = a + ab * k;
+        vec3 diff = p - closest;
+        if (dot(diff, diff) <= r2) {
+            out_t = t;
+            out_pos = p;
+            float l = length(diff);
+            out_norm = (l > 1e-5) ? (diff / l) : vec3(0.0, 1.0, 0.0);
+            return true;
+        }
+    }
+    return false;
+}
+
+void push_surface_hit(vec3 pos, float volume, vec3 norm, vec3 vel, uint rec_id, uint grp_id, uint kind, uint seed, uint flags) {
+    uint idx = atomicAdd(hit_count, 1u);
+    if (idx >= TK_MAX_SURFACE_HITS) {
+        return;
+    }
+    GpuSurfaceHit h;
+    h.pos_volume   = vec4(pos, volume);
+    h.normal_speed = vec4(norm, length(vel));
+    h.vel_seed     = vec4(vel, uintBitsToFloat(seed));
+    h.ids          = uvec4(rec_id, grp_id, kind, flags);
+    hits[idx]      = h;
+}
+
+void try_spawn_breakup_drop(vec3 pos, vec3 vel, float radius, float vol, uint owner_slot, uint seed) {
+    if (pc.max_drops == 0u || pc.guest_blood_enabled == 0u) return;
+    /* Bounded ring probe inside hard max_drops cap (16,384). */
+    for (uint probe = 0u; probe < 8u; ++probe) {
+        uint slot = atomicAdd(drop_alloc_cursor, 1u) % pc.max_drops;
+        if (atomicCompSwap(drops[slot].meta.x, 0u, 1u) == 0u) {
+            drops[slot].pos_radius   = vec4(pos, clamp(radius, 0.002, 0.04));
+            drops[slot].prev_pos_vol = vec4(pos, vol);
+            drops[slot].vel_stretch  = vec4(vel, 1.0 + clamp(length(vel) * 0.35, 0.0, 3.5));
+            drops[slot].age_max_spin = vec4(0.0, 3.2, 0.0, 6.0);
+            drops[slot].meta         = uvec4(1u, TK_DROP_KIND_STRETCHED_DROP, owner_slot, seed);
+            return;
+        }
+    }
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+
+    if (pc.pass_mode == TK_PASS_RESET_INDIRECT) {
+        if (gid == 0u) {
+            draw_drops.vertexCount       = 6u;
+            draw_drops.instanceCount     = 0u;
+            draw_drops.firstVertex       = 0u;
+            draw_drops.firstInstance     = 0u;
+
+            draw_ribbons.vertexCount     = (TK_RIBBON_NODES - 1u) * 6u;
+            draw_ribbons.instanceCount   = 0u;
+            draw_ribbons.firstVertex     = 0u;
+            draw_ribbons.firstInstance   = 0u;
+
+            draw_fragments.vertexCount   = 36u;
+            draw_fragments.instanceCount = 0u;
+            draw_fragments.firstVertex   = 0u;
+            draw_fragments.firstInstance = 0u;
+
+            hit_count = 0u;
+        }
+        return;
+    }
+
+    /* Pass 0: Fixed-step airborne droplet simulation, swept collision & indirect compaction. */
+    if (pc.pass_mode == TK_PASS_SIM_DROPS) {
+        if (gid >= pc.max_drops) return;
+        GpuBloodDrop d = drops[gid];
+        if (d.meta.x == 0u) return;
+
+        /* Immediate BLOOD = OFF wipe! */
+        if (pc.guest_blood_enabled == 0u) {
+            drops[gid].meta.x = 0u;
+            return;
+        }
+
+        float age = d.age_max_spin.x + pc.dt;
+        if (age >= d.age_max_spin.y) {
+            drops[gid].meta.x = 0u;
+            return;
+        }
+
+        vec3 p0 = d.pos_radius.xyz;
+        vec3 vel = d.vel_stretch.xyz;
+        uint kind = d.meta.y;
+
+        if (kind == TK_DROP_KIND_FINE_MIST) {
+            vel.y += pc.gravity_y * 0.12 * pc.dt;
+            vel *= max(0.0, 1.0 - 4.2 * pc.dt);
+        } else {
+            vel.y += pc.gravity_y * pc.dt;
+            vel *= max(0.0, 1.0 - pc.drag_coeff * pc.dt);
+        }
+        vec3 p1 = p0 + vel * pc.dt;
+
+        /* Swept segment vs arena triangles (skipping perforated grate openings). */
+        float best_t = 2.0;
+        vec3 best_pos = p1;
+        vec3 best_norm = vec3(0.0, 1.0, 0.0);
+        uint best_rec = 0u;
+        uint best_grp = 0u;
+        uint best_kind = 0u;
+        bool hit_world = false;
+        bool hit_limb = false;
+
+        for (uint ti = 0u; ti < pc.tri_count; ++ti) {
+            float t;
+            vec3 hp;
+            vec3 hn;
+            bool gap;
+            if (intersect_segment_tri(p0, p1, tris[ti], t, hp, hn, gap)) {
+                if (t < best_t) {
+                    best_t = t;
+                    best_pos = hp;
+                    best_norm = hn;
+                    best_rec = floatBitsToUint(tris[ti].v0_rec.w);
+                    best_grp = floatBitsToUint(tris[ti].v1_grp.w);
+                    best_kind = floatBitsToUint(tris[ti].v2_kind.w);
+                    hit_world = true;
+                    hit_limb = false;
+                }
+            } else if (gap) {
+                atomicAdd(grate_gaps_passed, 1u);
+            }
+        }
+
+        /* Swept segment vs moving limb proxies (non-mist drops). */
+        if (kind != TK_DROP_KIND_FINE_MIST) {
+            for (uint li = 0u; li < pc.limb_count; ++li) {
+                if (limbs[li].meta.w == 0u) continue;
+                float t;
+                vec3 hp;
+                vec3 hn;
+                if (intersect_segment_capsule(p0, p1, limbs[li], t, hp, hn)) {
+                    if (t < best_t) {
+                        best_t = t;
+                        best_pos = hp;
+                        best_norm = hn;
+                        best_rec = limbs[li].meta.x; /* actor_slot */
+                        best_grp = limbs[li].meta.z; /* part_id */
+                        hit_limb = true;
+                        hit_world = false;
+                    }
+                }
+            }
+        }
+
+        if (hit_world || hit_limb) {
+            if (kind != TK_DROP_KIND_FINE_MIST) {
+                uint hit_flags = hit_limb ? 1u : 0u;
+                push_surface_hit(best_pos, d.prev_pos_vol.w, best_norm, vel,
+                                 best_rec, best_grp, best_kind, d.meta.w, hit_flags);
+            }
+            drops[gid].meta.x = 0u;
+            return;
+        }
+
+        d.prev_pos_vol.xyz = p0;
+        d.pos_radius.xyz   = p1;
+        d.vel_stretch      = vec4(vel, 1.0 + clamp(length(vel) * 0.35, 0.0, 3.8));
+        d.age_max_spin.x   = age;
+        d.age_max_spin.z  += d.age_max_spin.w * pc.dt;
+        drops[gid]         = d;
+
+        /* Compact live drop index into GPU indirect draw list (strictly out of TLAS!). */
+        uint out_slot = atomicAdd(draw_drops.instanceCount, 1u);
+        if (out_slot < pc.max_drops) {
+            compact_drop_indices[out_slot] = gid;
+        }
+        return;
+    }
+
+    /* Pass 1: Tapering mesh ribbon integration + tension/lifetime breakup. */
+    if (pc.pass_mode == TK_PASS_SIM_RIBBONS) {
+        if (gid >= pc.max_ribbons) return;
+        GpuBloodRibbon r = ribbons[gid];
+        if (r.meta.x == 0u) return;
+
+        if (pc.guest_blood_enabled == 0u) {
+            ribbons[gid].meta.x = 0u;
+            return;
+        }
+
+        uint ncount = min(r.meta.y, TK_RIBBON_NODES);
+        float age = r.params.x + pc.dt;
+        float total_len = 0.0;
+
+        for (uint n = 0u; n < ncount; ++n) {
+            r.prev_nodes[n] = r.nodes[n];
+            vec3 v = r.vel[n].xyz;
+            v.y += pc.gravity_y * pc.dt;
+            v *= max(0.0, 1.0 - pc.drag_coeff * 0.8 * pc.dt);
+            r.vel[n].xyz = v;
+            r.nodes[n].xyz += v * pc.dt;
+            if (n > 0u) {
+                total_len += length(r.nodes[n].xyz - r.nodes[n - 1u].xyz);
+            }
+        }
+
+        float rest_len = max(1e-4, r.params.z * float(max(1u, ncount - 1u)));
+        float tension = total_len / rest_len;
+
+        if (tension >= r.params.w || age >= r.params.y) {
+            uint rng = r.meta.w ^ (pc.sim_step * 0x9E3779B9u);
+            for (uint n = 0u; n < ncount; n += 2u) {
+                vec3 jitter = vec3(rand_signed(rng), rand_signed(rng), rand_signed(rng)) * 0.30;
+                try_spawn_breakup_drop(r.nodes[n].xyz, r.vel[n].xyz + jitter,
+                                       r.nodes[n].w, 0.035, r.meta.z, rng);
+            }
+            ribbons[gid].meta.x = 0u;
+            atomicAdd(ribbons_broken, 1u);
+            return;
+        }
+
+        r.params.x = age;
+        ribbons[gid] = r;
+        atomicAdd(draw_ribbons.instanceCount, 1u);
+        return;
+    }
+
+    /* Pass 2: Large rigid fragment tumble, swept floor bounce & sleep (<= 64). */
+    if (pc.pass_mode == TK_PASS_SIM_FRAGMENTS) {
+        if (gid >= pc.max_fragments) return;
+        GpuBloodFragment f = fragments[gid];
+        if (f.meta.x == 0u) return;
+
+        if (pc.guest_blood_enabled == 0u) {
+            fragments[gid].meta.x = 0u;
+            return;
+        }
+
+        float age = f.vel_age.w + pc.dt;
+        if (age >= f.ang_vel_max_age.w) {
+            fragments[gid].meta.x = 0u;
+            return;
+        }
+
+        f.prev_pos_mass.xyz = f.pos_radius.xyz;
+        f.prev_rot_quat = f.rot_quat;
+
+        if (f.meta.y == 0u) {
+            vec3 p0 = f.pos_radius.xyz;
+            vec3 vel = f.vel_age.xyz;
+            vel.y += pc.gravity_y * pc.dt;
+            vec3 p1 = p0 + vel * pc.dt;
+
+            vec4 omega = vec4(f.ang_vel_max_age.xyz, 0.0);
+            vec4 dq = quat_mul(omega, f.rot_quat);
+            f.rot_quat = normalize(f.rot_quat + 0.5 * pc.dt * dq);
+
+            float best_t = 2.0;
+            vec3 hp = p1;
+            vec3 hn = vec3(0.0, 1.0, 0.0);
+            bool hit = false;
+            for (uint ti = 0u; ti < pc.tri_count; ++ti) {
+                float t;
+                vec3 thp;
+                vec3 thn;
+                bool gap;
+                if (intersect_segment_tri(p0, p1, tris[ti], t, thp, thn, gap)) {
+                    if (t < best_t) {
+                        best_t = t;
+                        hp = thp;
+                        hn = thn;
+                        hit = true;
+                    }
+                }
+            }
+
+            if (hit) {
+                f.pos_radius.xyz = hp + hn * (f.pos_radius.w * 0.5);
+                float vn = dot(vel, hn);
+                if (vn < 0.0) {
+                    vec3 vt = vel - hn * vn;
+                    vel = vt * 0.58 - hn * (vn * 0.25);
+                    f.ang_vel_max_age.xyz *= 0.55;
+                }
+                if (length(vel) < 0.18 && length(f.ang_vel_max_age.xyz) < 0.35) {
+                    vel = vec3(0.0);
+                    f.ang_vel_max_age.xyz = vec3(0.0);
+                    f.meta.y = 1u; /* sleep */
+                }
+            } else {
+                f.pos_radius.xyz = p1;
+            }
+            f.vel_age.xyz = vel;
+        }
+
+        f.vel_age.w = age;
+        fragments[gid] = f;
+        atomicAdd(draw_fragments.instanceCount, 1u);
+    }
+}

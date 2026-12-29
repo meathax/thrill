@@ -1,0 +1,665 @@
+{
+ "schema_version": 1,
+ "pack_type": "gore_liquid_cues",
+ "revision_key": "tk-us-19981013-uncensored",
+ "tick_hz": 30,
+ "units_per_metre": 512,
+ "_comment": "Two liquid-only cues per finisher overlay. sites are the native blood release calls observed live; variants/at_frame use the finisher ID and the killer animation frame. Evidence: work/gore/pass-I.md.",
+ "overlays": [
+  {
+   "overlay": "KTOR",
+   "cues": [
+    {
+     "id": "ktor_chain_line",
+     "shape": "sheet",
+     "volume_ml": 212,
+     "drops": 360,
+     "ribbons": 39,
+     "speed": 6.0,
+     "spread_deg": 8,
+     "lift": 0.35,
+     "mist": 0.035,
+     "release_ticks": 35,
+     "accent": 0.9,
+     "velocity": [
+      1.5,
+      1.2,
+      4.5
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF3A4",
+      "800EF7D4",
+      "800EFB04",
+      "800EFB68",
+      "800F182C"
+     ],
+     "sound": "chain"
+    },
+    {
+     "id": "ktor_falling_arc",
+     "shape": "rising",
+     "volume_ml": 237,
+     "drops": 480,
+     "ribbons": 27,
+     "speed": 5.2,
+     "spread_deg": 20,
+     "lift": 1.5,
+     "mist": 0.056,
+     "release_ticks": 54,
+     "accent": 0.8,
+     "velocity": [
+      -1.2,
+      3.4,
+      2.0
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF324",
+      "800EF824",
+      "800EF864",
+      "800EFF50",
+      "800EFFB4",
+      "800F1790",
+      "800F18F4"
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KJES",
+   "cues": [
+    {
+     "id": "kjes_foot_splash",
+     "shape": "ring",
+     "volume_ml": 187,
+     "drops": 450,
+     "ribbons": 12,
+     "speed": 4.2,
+     "spread_deg": 70,
+     "lift": 0.15,
+     "mist": 0.035,
+     "release_ticks": 16,
+     "accent": 1.0,
+     "velocity": [
+      0,
+      0.6,
+      2.0
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF20C",
+      "800EF238",
+      "800EFC74",
+      "800F0058",
+      "800EF0F0"
+     ]
+    },
+    {
+     "id": "kjes_rotating_fan",
+     "shape": "fan",
+     "volume_ml": 250,
+     "drops": 540,
+     "ribbons": 33,
+     "speed": 6.6,
+     "spread_deg": 75,
+     "lift": 0.4,
+     "mist": 0.063,
+     "release_ticks": 48,
+     "accent": 0.8,
+     "velocity": [
+      3.6,
+      1.4,
+      2.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF394",
+      "800EF3C0",
+      "800EF554",
+      "800EF5C4",
+      "800EFD14",
+      "800EF048"
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KDOC",
+   "cues": [
+    {
+     "id": "kdoc_bead_line",
+     "shape": "sheet",
+     "volume_ml": 137,
+     "drops": 390,
+     "ribbons": 15,
+     "speed": 5.4,
+     "spread_deg": 5,
+     "lift": 0.25,
+     "mist": 0.028,
+     "release_ticks": 28,
+     "accent": 0.8,
+     "velocity": [
+      2.8,
+      0.9,
+      3.0
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EFF18",
+      "800EF410",
+      "800EF49C",
+      "800F0B2C",
+      "800F0250"
+     ]
+    },
+    {
+     "id": "kdoc_thin_stream",
+     "shape": "rising",
+     "volume_ml": 225,
+     "drops": 450,
+     "ribbons": 36,
+     "speed": 5.8,
+     "spread_deg": 7,
+     "lift": 1.8,
+     "mist": 0.049,
+     "release_ticks": 76,
+     "accent": 0.8,
+     "velocity": [
+      0.4,
+      3.8,
+      1.2
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EFCD8",
+      "800EFE9C",
+      "800EF6B4",
+      "800EF718",
+      "800F0C80",
+      "800F0D00",
+      "800F0550",
+      "800F05DC",
+      "800F03D4"
+     ],
+     "sound": "ticks"
+    }
+   ]
+  },
+  {
+   "overlay": "KDOM",
+   "cues": [
+    {
+     "id": "kdom_whip_fan",
+     "shape": "fan",
+     "volume_ml": 200,
+     "drops": 480,
+     "ribbons": 30,
+     "speed": 7.2,
+     "spread_deg": 46,
+     "lift": 0.2,
+     "mist": 0.056,
+     "release_ticks": 41,
+     "accent": 0.9,
+     "velocity": [
+      4.4,
+      0.8,
+      2.4
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF04C",
+      "800EFE8C",
+      "800F0874"
+     ]
+    },
+    {
+     "id": "kdom_pulses",
+     "shape": "compact",
+     "volume_ml": 212,
+     "drops": 450,
+     "ribbons": 18,
+     "speed": 6.0,
+     "spread_deg": 24,
+     "lift": 0.4,
+     "mist": 0.084,
+     "release_ticks": 38,
+     "accent": 1.0,
+     "velocity": [
+      -1.0,
+      1.2,
+      4.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF2D4",
+      "800F07D8"
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KDMN",
+   "cues": [
+    {
+     "id": "kdmn_streaks",
+     "shape": "sheet",
+     "volume_ml": 187,
+     "drops": 420,
+     "ribbons": 45,
+     "speed": 6.8,
+     "spread_deg": 16,
+     "lift": 0.1,
+     "mist": 0.042,
+     "release_ticks": 32,
+     "accent": 0.9,
+     "velocity": [
+      5.0,
+      0.4,
+      1.4
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF5F4",
+      "800EF450",
+      "800F003C",
+      "800F00A8",
+      "800EEED4"
+     ]
+    },
+    {
+     "id": "kdmn_rain_mist",
+     "shape": "radial",
+     "volume_ml": 250,
+     "drops": 630,
+     "ribbons": 21,
+     "speed": 5.4,
+     "spread_deg": 120,
+     "lift": 0.9,
+     "mist": 0.168,
+     "release_ticks": 64,
+     "accent": 0.9,
+     "velocity": [
+      0,
+      2.6,
+      0.8
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF094",
+      "800EEF6C",
+      "800F05CC"
+     ],
+     "frames": [
+      56,
+      4096
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KIMP",
+   "cues": [
+    {
+     "id": "kimp_stilt_stream",
+     "shape": "rising",
+     "volume_ml": 200,
+     "drops": 360,
+     "ribbons": 30,
+     "speed": 5.0,
+     "spread_deg": 6,
+     "lift": 1.4,
+     "mist": 0.035,
+     "release_ticks": 32,
+     "accent": 0.8,
+     "velocity": [
+      0.2,
+      3.0,
+      0.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF9E4",
+      "800EFD40",
+      "800EF130",
+      "800EF7FC"
+     ]
+    },
+    {
+     "id": "kimp_floor_splash",
+     "shape": "ring",
+     "volume_ml": 175,
+     "drops": 390,
+     "ribbons": 9,
+     "speed": 3.6,
+     "spread_deg": 60,
+     "lift": 0.1,
+     "mist": 0.028,
+     "release_ticks": 57,
+     "accent": 0.9,
+     "velocity": [
+      0,
+      -2.4,
+      0.8
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EFB5C",
+      "800EFEC4"
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KCAN",
+   "cues": [
+    {
+     "id": "kcan_heavy_sheet",
+     "shape": "sheet",
+     "volume_ml": 250,
+     "drops": 540,
+     "ribbons": 45,
+     "speed": 5.6,
+     "spread_deg": 34,
+     "lift": 0.1,
+     "mist": 0.035,
+     "release_ticks": 38,
+     "accent": 1.0,
+     "velocity": [
+      4.6,
+      0.3,
+      1.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF538",
+      "800EF680",
+      "800EF168",
+      "800EF258",
+      "800EFC38",
+      "800EFB34"
+     ],
+     "frames": [
+      0,
+      204
+     ]
+    },
+    {
+     "id": "kcan_large_beads",
+     "shape": "compact",
+     "volume_ml": 250,
+     "drops": 195,
+     "ribbons": 15,
+     "speed": 6.4,
+     "spread_deg": 26,
+     "lift": 0.35,
+     "mist": 0.021,
+     "release_ticks": 22,
+     "accent": 1.1,
+     "velocity": [
+      0.6,
+      1.4,
+      5.4
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF918",
+      "800EF2F8",
+      "800EFD70",
+      "800EFEDC",
+      "800EFB34"
+     ],
+     "frames": [
+      205,
+      4096
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KHAF",
+   "cues": [
+    {
+     "id": "khaf_crossing_ribbons",
+     "shape": "sheet",
+     "volume_ml": 212,
+     "drops": 300,
+     "ribbons": 51,
+     "speed": 6.2,
+     "spread_deg": 6,
+     "lift": 0.3,
+     "mist": 0.028,
+     "release_ticks": 35,
+     "accent": 0.9,
+     "velocity": [
+      4.0,
+      1.2,
+      2.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800F1424",
+      "800EF1D0",
+      "800EF630",
+      "800EF0B8",
+      "800EEFA0",
+      "800EEEF8"
+     ],
+     "frames": [
+      0,
+      121
+     ]
+    },
+    {
+     "id": "khaf_opposing_arcs",
+     "shape": "fan",
+     "volume_ml": 250,
+     "drops": 570,
+     "ribbons": 30,
+     "speed": 6.0,
+     "spread_deg": 110,
+     "lift": 0.7,
+     "mist": 0.056,
+     "release_ticks": 48,
+     "accent": 1.0,
+     "velocity": [
+      -4.0,
+      2.0,
+      1.6
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800F14FC",
+      "800F0D68",
+      "800F0E70",
+      "800EF798",
+      "800EF2E8",
+      "800EF518",
+      "800EF400"
+     ],
+     "frames": [
+      122,
+      4096
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KCNT",
+   "cues": [
+    {
+     "id": "kcnt_spiral",
+     "shape": "fan",
+     "volume_ml": 212,
+     "drops": 480,
+     "ribbons": 36,
+     "speed": 5.8,
+     "spread_deg": 58,
+     "lift": 0.6,
+     "mist": 0.049,
+     "release_ticks": 44,
+     "accent": 0.9,
+     "velocity": [
+      2.8,
+      2.2,
+      2.0
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF25C",
+      "800EF7FC"
+     ]
+    },
+    {
+     "id": "kcnt_floor_smear",
+     "shape": "ring",
+     "volume_ml": 237,
+     "drops": 510,
+     "ribbons": 12,
+     "speed": 4.6,
+     "spread_deg": 42,
+     "lift": -0.2,
+     "mist": 0.028,
+     "release_ticks": 64,
+     "accent": 0.9,
+     "velocity": [
+      2.2,
+      -1.0,
+      3.2
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800EF5A8",
+      "800EF61C",
+      "800EF8EC"
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KAPE",
+   "cues": [
+    {
+     "id": "kape_radial_wave",
+     "shape": "ring",
+     "volume_ml": 250,
+     "drops": 630,
+     "ribbons": 15,
+     "speed": 5.6,
+     "spread_deg": 90,
+     "lift": 0.12,
+     "mist": 0.049,
+     "release_ticks": 25,
+     "accent": 1.2,
+     "velocity": [
+      0,
+      0.8,
+      3.0
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800F0FC8",
+      "800F101C",
+      "800F1070",
+      "800EF390",
+      "800F19D4",
+      "800F1A40",
+      "800EF0B4"
+     ],
+     "frames": [
+      0,
+      124
+     ]
+    },
+    {
+     "id": "kape_tall_column",
+     "shape": "rising",
+     "volume_ml": 250,
+     "drops": 690,
+     "ribbons": 30,
+     "speed": 7.6,
+     "spread_deg": 12,
+     "lift": 2.4,
+     "mist": 0.063,
+     "release_ticks": 70,
+     "accent": 1.0,
+     "velocity": [
+      0,
+      6.0,
+      0.4
+     ],
+     "severity": 1.0,
+     "sites": [
+      "800F0FC8",
+      "800F101C",
+      "800F1070",
+      "800EF700",
+      "800EF7AC",
+      "800EF804",
+      "800EEFD0",
+      "800F19D4",
+      "800F1A40"
+     ],
+     "frames": [
+      125,
+      4096
+     ]
+    }
+   ]
+  },
+  {
+   "overlay": "KFIR",
+   "cues": [
+    {
+     "id": "kfir_fine_spray",
+     "shape": "fan",
+     "volume_ml": 90,
+     "drops": 420,
+     "ribbons": 6,
+     "speed": 6.8,
+     "spread_deg": 50,
+     "lift": 0.6,
+     "mist": 0.28,
+     "release_ticks": 26,
+     "accent": 0.6,
+     "velocity": [
+      1.4,
+      1.8,
+      3.8
+     ],
+     "severity": 1.0,
+     "variants": [
+      87
+     ],
+     "at_frame": 30,
+     "limb": 7
+    },
+    {
+     "id": "kfir_steam_plume",
+     "shape": "rising",
+     "volume_ml": 80,
+     "drops": 220,
+     "ribbons": 2,
+     "speed": 3.4,
+     "spread_deg": 30,
+     "lift": 1.8,
+     "mist": 0.3,
+     "release_ticks": 30,
+     "accent": 0.5,
+     "velocity": [
+      0,
+      3.0,
+      0.4
+     ],
+     "severity": 1.0,
+     "variants": [
+      87
+     ],
+     "at_frame": 64,
+     "limb": 0,
+     "sound": "steam"
+    }
+   ]
+  }
+ ]
+}

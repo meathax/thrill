@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "chamber_of_anguish",
+  "stage_id": 5,
+  "disc_path": "PSXDATA/ARENAS/CHMBR.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/CHMBR.DTA",
+  "display_name": "Chamber of Anguish",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Thin pale architectural slits and localized stage red accents; preserve clear spectral separation between stage red and fresh impact blood red.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.30,
+    "min_ev": -1.1,
+    "max_ev": 0.4,
+    "reference_irradiance": 0.95,
+    "bloom_threshold": 1.45,
+    "bloom_intensity": 0.10,
+    "bloom_clamp_max": 0.28,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 580.0
+  },
+  "colour_grade": {
+    "lift": [0.001, 0.0, 0.001],
+    "gamma": [1.0, 0.99, 1.0],
+    "gain": [1.01, 0.99, 1.01],
+    "saturation": 0.95,
+    "contrast": 1.09,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-11.0, -1.0, -11.0],
+    "cell_size": [2.75, 2.0, 2.75],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.35,
+    "wall_leak_bias": 0.22,
+    "pt_color_target_rgb": [0.24, 0.19, 0.22],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "anguish_pale_slit_key_01",
+      "type": "area_strip",
+      "transform": {
+        "position": [0.0, 5.8, -0.6],
+        "direction": [0.0, -0.98, 0.20],
+        "up": [0.0, 0.20, 0.98]
+      },
+      "bone_attachment": "",
+      "extent": [4.0, 0.32],
+      "color_rgb": [0.84, 0.86, 0.90],
+      "intensity": 2.40,
+      "falloff_radius": 14.0,
+      "falloff_exponent": 1.95,
+      "inner_cone_deg": 32.0,
+      "outer_cone_deg": 62.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.013,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 601
+      }
+    },
+    {
+      "id": "anguish_stage_crimson_accent_02",
+      "type": "spot",
+      "transform": {
+        "position": [-4.2, 2.9, -3.5],
+        "direction": [0.58, -0.46, 0.67],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.45, 0.45],
+      "color_rgb": [0.74, 0.16, 0.22],
+      "intensity": 1.20,
+      "falloff_radius": 7.5,
+      "falloff_exponent": 2.35,
+      "inner_cone_deg": 25.0,
+      "outer_cone_deg": 52.0,
+      "affected_layers": ["arena", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.015,
+      "shadow_bias_slope": 1.30,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "pulse",
+        "frequency_hz": 0.5,
+        "amplitude": 0.05,
+        "seed": 602
+      }
+    },
+    {
+      "id": "anguish_pale_rim_03",
+      "type": "area_strip",
+      "transform": {
+        "position": [4.5, 4.4, 2.8],
+        "direction": [-0.66, -0.60, -0.45],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.30, 2.6],
+      "color_rgb": [0.78, 0.80, 0.84],
+      "intensity": 0.90,
+      "falloff_radius": 11.0,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 34.0,
+      "outer_cone_deg": 66.0,
+      "affected_layers": ["arena", "fighters", "blood"],
+      "casts_shadows": false,
+      "shadow_priority": 0,
+      "shadow_resolution": 0,
+      "shadow_bias_normal": 0.0,
+      "shadow_bias_slope": 0.0,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 603
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "anguish_slit_dust_01",
+      "bounds_min": [-3.8, 0.5, -2.5],
+      "bounds_max": [3.8, 5.2, 2.5],
+      "density": 0.032,
+      "scattering_rgb": [0.58, 0.60, 0.64],
+      "extinction": 0.044,
+      "anisotropy_g": 0.52,
+      "height_falloff": 0.6,
+      "source_emitter_id": "anguish_pale_slit_key_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.06,
+    "min_floor_roughness": 0.32,
+    "max_bloom_luma": 0.28,
+    "max_ambient_lift": 0.05,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.08,
+    "rules": [
+      "Preserve visual separation between magenta-tinted stage red accents and dark oxblood fresh blood.",
+      "Keep thin pale slit lights crisp without wide soft wash."
+    ]
+  }
+}

@@ -1,0 +1,481 @@
+{
+  "schema_version": 1,
+  "pack_type": "finisher_beat_profiles",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "shared_overlay_base": "0x800EEC90",
+  "shared_region_max_end_exclusive": "0x800F44C0",
+  "practice_overlay_conflict_guard": {
+    "disc_path": "PSXDATA/PRACTICE.BIN",
+    "lba": 318,
+    "file_bytes": 13800,
+    "load_base": "0x800EEC90",
+    "end_exclusive": "0x800F2278",
+    "file_sha256": "229237f56a80e775c34e6a0b428726e90766b5b50a04443a0ecbcd08bfed3446",
+    "header_word": "0x0000000F",
+    "init_entry": "0x800EF634",
+    "requires_distinct_owner_generation": true
+  },
+  "stress_budget": {
+    "max_airborne_drops": 16384,
+    "max_ribbons": 256,
+    "max_large_fragments": 64,
+    "actor_damage_map_res": 1024,
+    "actor_damage_map_count": 4
+  },
+  "overlays": [
+    {
+      "overlay_id": "KTOR",
+      "killer_folder": "TORTURE",
+      "killer_name": "Tormentor",
+      "disc_path": "PSXDATA/KILLS/TORTURE/KTOR.BIN",
+      "lba": 557,
+      "file_bytes": 18136,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F3368",
+      "file_sha256": "f371abb77835520b2771a4d0ce068199c0c5162cce4e289dd8a1425cea8b0491",
+      "code_offset": 4,
+      "code_size": 18132,
+      "code_sha256": "ab47e4b7f0388aa6058ce5a961d6432e2eb4885fe06bbe12be722e53c3698f41",
+      "header_word": "0x00000004",
+      "known_entries": ["0x800EEC94", "0x800F1B40", "0x800F1D38", "0x800F2338", "0x800F24D0", "0x800F2A40", "0x800F2B70", "0x800F2BF0", "0x800F2D58", "0x800F2E34"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "ktor_chain_bind_pull",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.12, 0.08], "space": "bone_local" },
+          "frame_span": { "start_tick": 18, "end_tick": 42, "cadence_hz": 30 },
+          "release_velocity": [1.4, 0.6, -1.8],
+          "burst_curve": { "shape": "dragging_streak", "peak_tick_offset": 4, "decay_tau_ticks": 10.0, "ribbon_count": 12, "droplet_count": 480, "fragment_count": 0, "spread_deg": 28.0 },
+          "damage_mask": { "region": "torso_front", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.45, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.55, "drip_advect_enabled": true, "wet_glint_boost": 1.15 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.65, "max_screen_occlusion_ratio": 0.22, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "ktor_prod_sever_climax",
+          "attachment": { "actor": "victim", "bone_anchor": "neck_base", "local_offset": [0.0, 0.04, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 48, "end_tick": 96, "cadence_hz": 30 },
+          "release_velocity": [0.4, 3.8, -1.2],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 3, "decay_tau_ticks": 18.0, "ribbon_count": 32, "droplet_count": 1800, "fragment_count": 6, "spread_deg": 42.0 },
+          "damage_mask": { "region": "neck_collar", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.92, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.25, "drip_advect_enabled": true, "wet_glint_boost": 1.35 },
+          "camera_safe_density": { "min_camera_distance": 1.8, "close_up_density_scale": 0.55, "max_screen_occlusion_ratio": 0.28, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KJES",
+      "killer_folder": "JESTER",
+      "killer_name": "Oddball",
+      "disc_path": "PSXDATA/KILLS/JESTER/KJES.BIN",
+      "lba": 774,
+      "file_bytes": 11952,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F1B40",
+      "file_sha256": "21e75b0e0a5df4645a3e6b07252b65da5d06afcbcf79f88b07e541a1e4f14abc",
+      "code_offset": 4,
+      "code_size": 11948,
+      "code_sha256": "12481eb1d46f0c8bba15fbc1343a341d9aea9bd75241735e5b4a7e499ede8a71",
+      "header_word": "0x00000005",
+      "known_entries": ["0x800EEC94", "0x800F0780", "0x800F0AE0", "0x800F0C90", "0x800F1188", "0x800F1500", "0x800F1680", "0x800F1724", "0x800F182C", "0x800F19B0"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kjes_stomp_pin_impact",
+          "attachment": { "actor": "victim", "bone_anchor": "head_root", "local_offset": [0.0, 0.06, 0.02], "space": "bone_local" },
+          "frame_span": { "start_tick": 22, "end_tick": 52, "cadence_hz": 30 },
+          "release_velocity": [2.2, 1.1, 1.6],
+          "burst_curve": { "shape": "tangential_fan", "peak_tick_offset": 2, "decay_tau_ticks": 12.0, "ribbon_count": 20, "droplet_count": 1100, "fragment_count": 3, "spread_deg": 55.0 },
+          "damage_mask": { "region": "head_crown", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.78, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.95, "drip_advect_enabled": true, "wet_glint_boost": 1.25 },
+          "camera_safe_density": { "min_camera_distance": 1.7, "close_up_density_scale": 0.60, "max_screen_occlusion_ratio": 0.24, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kjes_spin_kick_finish",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.0, 0.05], "space": "bone_local" },
+          "frame_span": { "start_tick": 56, "end_tick": 92, "cadence_hz": 30 },
+          "release_velocity": [-2.8, 2.4, 0.9],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 3, "decay_tau_ticks": 15.0, "ribbon_count": 26, "droplet_count": 1500, "fragment_count": 5, "spread_deg": 48.0 },
+          "damage_mask": { "region": "torso_upper", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.85, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.15, "drip_advect_enabled": true, "wet_glint_boost": 1.30 },
+          "camera_safe_density": { "min_camera_distance": 1.7, "close_up_density_scale": 0.58, "max_screen_occlusion_ratio": 0.26, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KDOC",
+      "killer_folder": "DOCTOR",
+      "killer_name": "Dr. Faustus",
+      "disc_path": "PSXDATA/KILLS/DOCTOR/KDOC.BIN",
+      "lba": 925,
+      "file_bytes": 17452,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F30BC",
+      "file_sha256": "972ab222b4d36660c1ce10a1705c63a9def4e57f52cf778192eb707d3f28d922",
+      "code_offset": 4,
+      "code_size": 17448,
+      "code_sha256": "ed45ee8d1cddf08dc9a599fb8dca0cfd6da510c08d3db72d9214c58d4d5bec10",
+      "header_word": "0x00000007",
+      "known_entries": ["0x800EECC0", "0x800F1080", "0x800F13F8", "0x800F2148", "0x800F24C0", "0x800F2940", "0x800F2B9C", "0x800F2C48", "0x800F2DEC", "0x800F2F70"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kdoc_scalpel_incision",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_mid", "local_offset": [0.02, 0.05, 0.10], "space": "bone_local" },
+          "frame_span": { "start_tick": 16, "end_tick": 44, "cadence_hz": 30 },
+          "release_velocity": [1.8, 0.9, 1.5],
+          "burst_curve": { "shape": "dragging_streak", "peak_tick_offset": 2, "decay_tau_ticks": 11.0, "ribbon_count": 18, "droplet_count": 760, "fragment_count": 0, "spread_deg": 24.0 },
+          "damage_mask": { "region": "abdomen_front", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.65, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.72, "drip_advect_enabled": true, "wet_glint_boost": 1.25 },
+          "camera_safe_density": { "min_camera_distance": 1.5, "close_up_density_scale": 0.62, "max_screen_occlusion_ratio": 0.22, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kdoc_surgical_extraction",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.08, 0.12], "space": "bone_local" },
+          "frame_span": { "start_tick": 50, "end_tick": 102, "cadence_hz": 30 },
+          "release_velocity": [0.6, 3.2, 2.0],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 4, "decay_tau_ticks": 20.0, "ribbon_count": 34, "droplet_count": 2100, "fragment_count": 8, "spread_deg": 38.0 },
+          "damage_mask": { "region": "chest_cavity", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.95, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.35, "drip_advect_enabled": true, "wet_glint_boost": 1.40 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.52, "max_screen_occlusion_ratio": 0.26, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KDOM",
+      "killer_folder": "DOMINA",
+      "killer_name": "Belladonna",
+      "disc_path": "PSXDATA/KILLS/DOMINA/KDOM.BIN",
+      "lba": 1234,
+      "file_bytes": 14520,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F2548",
+      "file_sha256": "931738740dceb2630ea8d3cb3f9a6615a2276c98ecafbfcb6b6c65b7caf92ccb",
+      "code_offset": 4,
+      "code_size": 14516,
+      "code_sha256": "528dd56b2b03ddab60f8c89d7febcbc3a88bd74e49f93b200553b09afe9af1f1",
+      "header_word": "0x00000006",
+      "known_entries": ["0x800EED10", "0x800EED84", "0x800F0F44", "0x800F14E4", "0x800F155C", "0x800F1C1C", "0x800F1FC4", "0x800F211C", "0x800F2254", "0x800F22A8", "0x800F23DC"],
+      "verified_caller_link": "GAME.EXE 0x8005939C -> KDOM 0x800EED84 (character_id=3)",
+      "observation_status": "static_entry_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kdom_prod_lash_arc",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.04, 0.08], "space": "bone_local" },
+          "frame_span": { "start_tick": 14, "end_tick": 42, "cadence_hz": 30 },
+          "release_velocity": [2.4, 1.2, -1.0],
+          "burst_curve": { "shape": "tangential_fan", "peak_tick_offset": 2, "decay_tau_ticks": 10.0, "ribbon_count": 16, "droplet_count": 820, "fragment_count": 0, "spread_deg": 44.0 },
+          "damage_mask": { "region": "torso_slash", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.55, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.65, "drip_advect_enabled": true, "wet_glint_boost": 1.20 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.64, "max_screen_occlusion_ratio": 0.22, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kdom_shock_climax_burst",
+          "attachment": { "actor": "victim", "bone_anchor": "pelvis_root", "local_offset": [0.0, 0.16, 0.04], "space": "bone_local" },
+          "frame_span": { "start_tick": 46, "end_tick": 94, "cadence_hz": 30 },
+          "release_velocity": [0.8, 3.6, 1.4],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 3, "decay_tau_ticks": 16.0, "ribbon_count": 28, "droplet_count": 1680, "fragment_count": 6, "spread_deg": 52.0 },
+          "damage_mask": { "region": "torso_full", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.88, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.20, "drip_advect_enabled": true, "wet_glint_boost": 1.35 },
+          "camera_safe_density": { "min_camera_distance": 1.8, "close_up_density_scale": 0.56, "max_screen_occlusion_ratio": 0.25, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KDMN",
+      "killer_folder": "DEMON",
+      "killer_name": "Marukka",
+      "disc_path": "PSXDATA/KILLS/DEMON/KDMN.BIN",
+      "lba": 1859,
+      "file_bytes": 11948,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F1B3C",
+      "file_sha256": "63d6fca2b65e6e9abfae70c1ad004700b07da5dda4c607c6c725982ebae463b8",
+      "code_offset": 4,
+      "code_size": 11944,
+      "code_sha256": "70c6b4a6591051ec25440162186378797e9de99f1da6c0c60dc30a61c8196f19",
+      "header_word": "0x0000000C",
+      "known_entries": ["0x800EEC94", "0x800F0660", "0x800F0AC8", "0x800F0C30", "0x800F0F78", "0x800F1140", "0x800F11C4", "0x800F1304", "0x800F13B4", "0x800F167C", "0x800F175C", "0x800F1840", "0x800F18AC", "0x800F18F4"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kdmn_claw_rend_sweep",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.10, 0.08], "space": "bone_local" },
+          "frame_span": { "start_tick": 18, "end_tick": 48, "cadence_hz": 30 },
+          "release_velocity": [-2.6, 1.5, 1.2],
+          "burst_curve": { "shape": "tangential_fan", "peak_tick_offset": 2, "decay_tau_ticks": 12.0, "ribbon_count": 24, "droplet_count": 1240, "fragment_count": 4, "spread_deg": 50.0 },
+          "damage_mask": { "region": "chest_rend", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.80, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.90, "drip_advect_enabled": true, "wet_glint_boost": 1.30 },
+          "camera_safe_density": { "min_camera_distance": 1.7, "close_up_density_scale": 0.58, "max_screen_occlusion_ratio": 0.25, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kdmn_soul_rupture_climax",
+          "attachment": { "actor": "victim", "bone_anchor": "spine_mid", "local_offset": [0.0, 0.0, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 52, "end_tick": 98, "cadence_hz": 30 },
+          "release_velocity": [0.0, 4.4, 0.8],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 4, "decay_tau_ticks": 19.0, "ribbon_count": 38, "droplet_count": 2400, "fragment_count": 10, "spread_deg": 62.0 },
+          "damage_mask": { "region": "full_body_rupture", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.96, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.45, "drip_advect_enabled": true, "wet_glint_boost": 1.38 },
+          "camera_safe_density": { "min_camera_distance": 1.9, "close_up_density_scale": 0.50, "max_screen_occlusion_ratio": 0.28, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KIMP",
+      "killer_folder": "IMP",
+      "killer_name": "The Imp",
+      "disc_path": "PSXDATA/KILLS/IMP/KIMP.BIN",
+      "lba": 2376,
+      "file_bytes": 8844,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F0F1C",
+      "file_sha256": "6e4536b1a6dd402311d42a765ac296212887e9c1c638b5b8d1e427ce48b78895",
+      "code_offset": 4,
+      "code_size": 8840,
+      "code_sha256": "ace006b33bfe121c8da1e973e0b63e862c4e056ab67c02d26500fa3dd918f226",
+      "header_word": "0x00000009",
+      "known_entries": ["0x800EEC94", "0x800EFFE0", "0x800F04A8", "0x800F0748", "0x800F08E0", "0x800F09D0", "0x800F0AD8", "0x800F0BBC", "0x800F0CE0", "0x800F0DB0"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kimp_stilt_impale_strike",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_mid", "local_offset": [0.0, 0.0, 0.06], "space": "bone_local" },
+          "frame_span": { "start_tick": 16, "end_tick": 46, "cadence_hz": 30 },
+          "release_velocity": [1.1, 2.8, -1.6],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 3, "decay_tau_ticks": 13.0, "ribbon_count": 22, "droplet_count": 1150, "fragment_count": 2, "spread_deg": 34.0 },
+          "damage_mask": { "region": "torso_pierce", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.82, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.85, "drip_advect_enabled": true, "wet_glint_boost": 1.25 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.62, "max_screen_occlusion_ratio": 0.24, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kimp_stilt_drop_finish",
+          "attachment": { "actor": "victim", "bone_anchor": "head_root", "local_offset": [0.0, 0.02, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 50, "end_tick": 88, "cadence_hz": 30 },
+          "release_velocity": [-1.2, 2.2, 1.4],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 2, "decay_tau_ticks": 14.0, "ribbon_count": 24, "droplet_count": 1420, "fragment_count": 5, "spread_deg": 48.0 },
+          "damage_mask": { "region": "head_crush", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.90, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.10, "drip_advect_enabled": true, "wet_glint_boost": 1.30 },
+          "camera_safe_density": { "min_camera_distance": 1.7, "close_up_density_scale": 0.56, "max_screen_occlusion_ratio": 0.25, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KCAN",
+      "killer_folder": "CANIBAL",
+      "killer_name": "Cletus",
+      "disc_path": "PSXDATA/KILLS/CANIBAL/KCAN.BIN",
+      "lba": 1478,
+      "file_bytes": 9780,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F12C4",
+      "file_sha256": "bfaa0f3f4de88137b6f57402a87311685ccef02bb2d83862a839c599ab04be11",
+      "code_offset": 4,
+      "code_size": 9776,
+      "code_sha256": "729b8850333ce94fcda84539ba1874c4ff1e4cd9c4bf685490e1945a50f5ac88",
+      "header_word": "0x0000000B",
+      "known_entries": ["0x800EEC94", "0x800EFF64", "0x800F0384", "0x800F087C", "0x800F0B34", "0x800F0CCC", "0x800F0DFC", "0x800F0F24", "0x800F10B4", "0x800F1148"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kcan_limb_wrench_tear",
+          "attachment": { "actor": "victim", "bone_anchor": "shoulder_right", "local_offset": [0.06, 0.0, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 20, "end_tick": 54, "cadence_hz": 30 },
+          "release_velocity": [2.8, 2.2, 0.6],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 3, "decay_tau_ticks": 16.0, "ribbon_count": 30, "droplet_count": 1650, "fragment_count": 4, "spread_deg": 40.0 },
+          "damage_mask": { "region": "shoulder_socket_r", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.92, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.15, "drip_advect_enabled": true, "wet_glint_boost": 1.35 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.56, "max_screen_occlusion_ratio": 0.25, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kcan_feast_bludgeon_finish",
+          "attachment": { "actor": "victim", "bone_anchor": "head_root", "local_offset": [0.0, 0.04, 0.02], "space": "bone_local" },
+          "frame_span": { "start_tick": 58, "end_tick": 96, "cadence_hz": 30 },
+          "release_velocity": [-1.8, 2.6, 1.8],
+          "burst_curve": { "shape": "tangential_fan", "peak_tick_offset": 2, "decay_tau_ticks": 14.0, "ribbon_count": 26, "droplet_count": 1520, "fragment_count": 6, "spread_deg": 52.0 },
+          "damage_mask": { "region": "head_and_neck", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.90, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.30, "drip_advect_enabled": true, "wet_glint_boost": 1.32 },
+          "camera_safe_density": { "min_camera_distance": 1.7, "close_up_density_scale": 0.55, "max_screen_occlusion_ratio": 0.26, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KHAF",
+      "killer_folder": "HAFFHAFF",
+      "killer_name": "Judas",
+      "disc_path": "PSXDATA/KILLS/HAFFHAFF/KHAF.BIN",
+      "lba": 2244,
+      "file_bytes": 16752,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F2E00",
+      "file_sha256": "9bb2cc5e9ef98eb84abc334b8f775bba5445fcc60b587e9584edb92338a455a5",
+      "code_offset": 4,
+      "code_size": 16748,
+      "code_sha256": "a73e4c2f82c7fc50500ad69718f0303b86604e75c3bbed3c93374804b95cccbe",
+      "header_word": "0x0000000D",
+      "known_entries": ["0x800EEC94", "0x800F1680", "0x800F1B48", "0x800F1D28", "0x800F2040", "0x800F2460", "0x800F25A8", "0x800F264C", "0x800F2770", "0x800F2850", "0x800F299C"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "khaf_twin_cross_slash",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_mid", "local_offset": [0.0, 0.06, 0.08], "space": "bone_local" },
+          "frame_span": { "start_tick": 18, "end_tick": 48, "cadence_hz": 30 },
+          "release_velocity": [2.4, 1.4, -1.4],
+          "burst_curve": { "shape": "tangential_fan", "peak_tick_offset": 2, "decay_tau_ticks": 11.0, "ribbon_count": 22, "droplet_count": 1180, "fragment_count": 2, "spread_deg": 48.0 },
+          "damage_mask": { "region": "torso_bisect", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.78, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 0.90, "drip_advect_enabled": true, "wet_glint_boost": 1.25 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.60, "max_screen_occlusion_ratio": 0.24, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "khaf_twin_split_climax",
+          "attachment": { "actor": "victim", "bone_anchor": "spine_mid", "local_offset": [0.0, 0.02, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 52, "end_tick": 98, "cadence_hz": 30 },
+          "release_velocity": [0.0, 3.4, 2.2],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 3, "decay_tau_ticks": 18.0, "ribbon_count": 34, "droplet_count": 1980, "fragment_count": 8, "spread_deg": 56.0 },
+          "damage_mask": { "region": "waist_bisect", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.96, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.40, "drip_advect_enabled": true, "wet_glint_boost": 1.38 },
+          "camera_safe_density": { "min_camera_distance": 1.8, "close_up_density_scale": 0.54, "max_screen_occlusion_ratio": 0.26, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KCNT",
+      "killer_folder": "CONTORT",
+      "killer_name": "Violet",
+      "disc_path": "PSXDATA/KILLS/CONTORT/KCNT.BIN",
+      "lba": 1696,
+      "file_bytes": 6860,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F075C",
+      "file_sha256": "33d951de68260302bcad5f064d0a1925326fb49a242ff5bb81a13720be4ae5e3",
+      "code_offset": 4,
+      "code_size": 6856,
+      "code_sha256": "892e5eac8b8decc7066026eef305558c9f8f833159ea111f06d1f623fcbdfbe9",
+      "header_word": "0x0000000A",
+      "known_entries": ["0x800EEC94", "0x800EFA18", "0x800EFB38", "0x800EFEB0", "0x800F02D0", "0x800F0400", "0x800F046C", "0x800F0590"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kcnt_scissor_twist_snap",
+          "attachment": { "actor": "victim", "bone_anchor": "neck_base", "local_offset": [0.0, 0.03, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 24, "end_tick": 64, "cadence_hz": 30 },
+          "release_velocity": [1.6, 3.2, -0.8],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 3, "decay_tau_ticks": 15.0, "ribbon_count": 26, "droplet_count": 1460, "fragment_count": 4, "spread_deg": 36.0 },
+          "damage_mask": { "region": "neck_twist_sever", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.90, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.05, "drip_advect_enabled": true, "wet_glint_boost": 1.32 },
+          "camera_safe_density": { "min_camera_distance": 1.6, "close_up_density_scale": 0.58, "max_screen_occlusion_ratio": 0.24, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kcnt_floor_drop_settle",
+          "attachment": { "actor": "victim", "bone_anchor": "pelvis_root", "local_offset": [0.0, 0.0, 0.0], "space": "world_contact" },
+          "frame_span": { "start_tick": 66, "end_tick": 96, "cadence_hz": 30 },
+          "release_velocity": [0.5, 0.4, 0.5],
+          "burst_curve": { "shape": "dragging_streak", "peak_tick_offset": 2, "decay_tau_ticks": 12.0, "ribbon_count": 8, "droplet_count": 420, "fragment_count": 0, "spread_deg": 45.0 },
+          "damage_mask": { "region": "torso_back", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.55, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.15, "drip_advect_enabled": true, "wet_glint_boost": 1.28 },
+          "camera_safe_density": { "min_camera_distance": 1.5, "close_up_density_scale": 0.68, "max_screen_occlusion_ratio": 0.18, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KAPE",
+      "killer_folder": "APE",
+      "killer_name": "Mammoth",
+      "disc_path": "PSXDATA/KILLS/APE/KAPE.BIN",
+      "lba": 1435,
+      "file_bytes": 22576,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F44C0",
+      "file_sha256": "c6037f9a55abfb49f4b69c8472aa17f46b7827f6d70c9c46806a747ac0b1b4fc",
+      "code_offset": 4,
+      "code_size": 22572,
+      "code_sha256": "1c879d7d89eb412e9796b0c426e808e4d5cd05ea8f7e50ceb8338cd5a8792244",
+      "header_word": "0x00000008",
+      "known_entries": ["0x800EEC94", "0x800F29C0", "0x800F2D68", "0x800F3500", "0x800F37E8", "0x800F3B30", "0x800F3C60", "0x800F3DB8", "0x800F3FE0", "0x800F40B4"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kape_ground_slam_crush",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_mid", "local_offset": [0.0, 0.0, 0.0], "space": "world_contact" },
+          "frame_span": { "start_tick": 20, "end_tick": 52, "cadence_hz": 30 },
+          "release_velocity": [2.6, 1.8, 2.0],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 2, "decay_tau_ticks": 14.0, "ribbon_count": 28, "droplet_count": 1750, "fragment_count": 6, "spread_deg": 60.0 },
+          "damage_mask": { "region": "torso_crush", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.84, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.25, "drip_advect_enabled": true, "wet_glint_boost": 1.30 },
+          "camera_safe_density": { "min_camera_distance": 1.8, "close_up_density_scale": 0.56, "max_screen_occlusion_ratio": 0.25, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kape_overhead_rip_climax",
+          "attachment": { "actor": "victim", "bone_anchor": "spine_mid", "local_offset": [0.0, 0.14, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 56, "end_tick": 108, "cadence_hz": 30 },
+          "release_velocity": [0.2, 4.6, -1.2],
+          "burst_curve": { "shape": "arterial_arc", "peak_tick_offset": 4, "decay_tau_ticks": 22.0, "ribbon_count": 42, "droplet_count": 2800, "fragment_count": 12, "spread_deg": 64.0 },
+          "damage_mask": { "region": "torso_full_tear", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.98, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.60, "drip_advect_enabled": true, "wet_glint_boost": 1.40 },
+          "camera_safe_density": { "min_camera_distance": 2.0, "close_up_density_scale": 0.50, "max_screen_occlusion_ratio": 0.28, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    },
+    {
+      "overlay_id": "KFIR",
+      "killer_folder": "FIRE",
+      "killer_name": "Cain",
+      "disc_path": "PSXDATA/KILLS/FIRE/KFIR.BIN",
+      "lba": 2059,
+      "file_bytes": 18160,
+      "load_base": "0x800EEC90",
+      "end_exclusive": "0x800F3380",
+      "file_sha256": "7c714def40e62165a67e6da4ba1ca1909e8997486a695b04ae48d273b01efc42",
+      "code_offset": 4,
+      "code_size": 18156,
+      "code_sha256": "7325461ca333e68314714cd876e21946c0f19fbc2d8f82d756ea82893ad6e3b6",
+      "header_word": "0x0000000E",
+      "known_entries": ["0x800EEE10", "0x800F0D38", "0x800F1C0C", "0x800F279C", "0x800F285C", "0x800F297C", "0x800F2DB4", "0x800F2E5C", "0x800F2FA0", "0x800F3080", "0x800F3190", "0x800F32B8"],
+      "observation_status": "static_verified_beats_unobserved_live",
+      "beats": [
+        {
+          "beat_id": "kfir_flame_ignite_cone",
+          "attachment": { "actor": "killer", "bone_anchor": "head_mouth", "local_offset": [0.0, 0.0, 0.24], "space": "bone_local" },
+          "frame_span": { "start_tick": 16, "end_tick": 60, "cadence_hz": 30 },
+          "release_velocity": [0.0, 0.4, 4.8],
+          "burst_curve": { "shape": "pyro_cone", "peak_tick_offset": 5, "decay_tau_ticks": 18.0, "ribbon_count": 16, "droplet_count": 960, "fragment_count": 4, "spread_deg": 32.0 },
+          "damage_mask": { "region": "torso_char", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.72, "requires_cut_cap": false, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "dried_stain", "pool_radius": 0.85, "drip_advect_enabled": false, "wet_glint_boost": 0.80 },
+          "camera_safe_density": { "min_camera_distance": 1.8, "close_up_density_scale": 0.58, "max_screen_occlusion_ratio": 0.26, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        },
+        {
+          "beat_id": "kfir_immolation_rupture",
+          "attachment": { "actor": "victim", "bone_anchor": "torso_upper", "local_offset": [0.0, 0.08, 0.0], "space": "bone_local" },
+          "frame_span": { "start_tick": 64, "end_tick": 106, "cadence_hz": 30 },
+          "release_velocity": [1.4, 3.6, 1.4],
+          "burst_curve": { "shape": "compact_heavy", "peak_tick_offset": 3, "decay_tau_ticks": 16.0, "ribbon_count": 24, "droplet_count": 1600, "fragment_count": 8, "spread_deg": 54.0 },
+          "damage_mask": { "region": "full_body_char", "aux_uv_channel": "aux_damage_0", "wound_depth": 0.90, "requires_cut_cap": true, "hidden_part_guard": "require_confirmed_sever_event" },
+          "surface_response": { "material_profile": "fresh_blood", "pool_radius": 1.10, "drip_advect_enabled": true, "wet_glint_boost": 1.15 },
+          "camera_safe_density": { "min_camera_distance": 1.9, "close_up_density_scale": 0.52, "max_screen_occlusion_ratio": 0.28, "suppress_lens_splatter": true },
+          "cleanup_event": { "trigger": "round_reset", "preserve_surviving_actor_stains": true, "invalidate_finisher_attachments": true }
+        }
+      ]
+    }
+  ]
+}

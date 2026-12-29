@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "insane_asylum",
+  "stage_id": 9,
+  "disc_path": "PSXDATA/ARENAS/PAD.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/PAD.DTA",
+  "display_name": "Insane Asylum",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Desaturated tiled enclosure with broad cold clinical fill; preserve pale costume separation (e.g. Dr. Faustus coat and stains).",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.10,
+    "min_ev": -0.85,
+    "max_ev": 0.45,
+    "reference_irradiance": 1.05,
+    "bloom_threshold": 1.55,
+    "bloom_intensity": 0.08,
+    "bloom_clamp_max": 0.22,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 520.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.001, 0.002],
+    "gamma": [0.99, 1.0, 1.02],
+    "gain": [0.97, 0.99, 1.03],
+    "saturation": 0.84,
+    "contrast": 1.06,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-11.0, -1.0, -11.0],
+    "cell_size": [2.75, 2.0, 2.75],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.46,
+    "wall_leak_bias": 0.18,
+    "pt_color_target_rgb": [0.34, 0.37, 0.41],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "asylum_ceiling_panel_key_01",
+      "type": "area_rect",
+      "transform": {
+        "position": [0.0, 5.4, 0.0],
+        "direction": [0.0, -1.0, 0.0],
+        "up": [0.0, 0.0, 1.0]
+      },
+      "bone_attachment": "",
+      "extent": [4.2, 2.2],
+      "color_rgb": [0.76, 0.82, 0.88],
+      "intensity": 2.05,
+      "falloff_radius": 15.0,
+      "falloff_exponent": 1.80,
+      "inner_cone_deg": 54.0,
+      "outer_cone_deg": 86.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.014,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "flicker",
+        "frequency_hz": 14.0,
+        "amplitude": 0.03,
+        "seed": 1001
+      }
+    },
+    {
+      "id": "asylum_corridor_cold_side_02",
+      "type": "area_strip",
+      "transform": {
+        "position": [-4.8, 3.8, 1.6],
+        "direction": [0.78, -0.58, -0.22],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [2.8, 0.5],
+      "color_rgb": [0.68, 0.76, 0.86],
+      "intensity": 0.95,
+      "falloff_radius": 12.0,
+      "falloff_exponent": 1.95,
+      "inner_cone_deg": 48.0,
+      "outer_cone_deg": 80.0,
+      "affected_layers": ["arena", "fighters", "blood"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.016,
+      "shadow_bias_slope": 1.35,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 1002
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "asylum_cold_air_01",
+      "bounds_min": [-5.0, -0.2, -5.0],
+      "bounds_max": [5.0, 2.2, 5.0],
+      "density": 0.020,
+      "scattering_rgb": [0.56, 0.60, 0.66],
+      "extinction": 0.028,
+      "anisotropy_g": 0.22,
+      "height_falloff": 0.8,
+      "source_emitter_id": "asylum_ceiling_panel_key_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.06,
+    "min_floor_roughness": 0.28,
+    "max_bloom_luma": 0.22,
+    "max_ambient_lift": 0.06,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.07,
+    "rules": [
+      "Check Dr. Faustus pale coat and existing stain separation against desaturated tiles.",
+      "Do not clip pale tiles or over-expose overhead fill."
+    ]
+  }
+}

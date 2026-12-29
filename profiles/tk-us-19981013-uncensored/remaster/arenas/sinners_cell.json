@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "sinners_cell",
+  "stage_id": 11,
+  "disc_path": "PSXDATA/ARENAS/JAIL.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/JAIL.DTA",
+  "display_name": "Sinner's Cell",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Cool directional strip from high barred opening casting long occlusion shadows; subtle cool separation keeps dark costumes distinct from cell walls.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.35,
+    "min_ev": -1.2,
+    "max_ev": 0.35,
+    "reference_irradiance": 0.92,
+    "bloom_threshold": 1.50,
+    "bloom_intensity": 0.09,
+    "bloom_clamp_max": 0.25,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 540.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.001, 0.003],
+    "gamma": [0.97, 1.0, 1.03],
+    "gain": [0.95, 0.99, 1.05],
+    "saturation": 0.90,
+    "contrast": 1.11,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-10.0, -1.0, -10.0],
+    "cell_size": [2.5, 2.0, 2.5],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.38,
+    "wall_leak_bias": 0.24,
+    "pt_color_target_rgb": [0.18, 0.24, 0.32],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "sinners_window_strip_key_01",
+      "type": "area_strip",
+      "transform": {
+        "position": [-4.8, 5.2, -3.2],
+        "direction": [0.64, -0.62, 0.45],
+        "up": [0.0, 0.59, 0.81]
+      },
+      "bone_attachment": "",
+      "extent": [2.4, 0.55],
+      "color_rgb": [0.64, 0.78, 0.94],
+      "intensity": 2.75,
+      "falloff_radius": 16.0,
+      "falloff_exponent": 1.75,
+      "inner_cone_deg": 28.0,
+      "outer_cone_deg": 56.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.013,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 701
+      }
+    },
+    {
+      "id": "sinners_wall_separation_rim_02",
+      "type": "area_strip",
+      "transform": {
+        "position": [4.6, 3.2, 3.6],
+        "direction": [-0.68, -0.45, -0.58],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [2.2, 0.8],
+      "color_rgb": [0.40, 0.52, 0.68],
+      "intensity": 0.72,
+      "falloff_radius": 11.5,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 45.0,
+      "outer_cone_deg": 78.0,
+      "affected_layers": ["fighters", "props"],
+      "casts_shadows": false,
+      "shadow_priority": 0,
+      "shadow_resolution": 0,
+      "shadow_bias_normal": 0.0,
+      "shadow_bias_slope": 0.0,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 702
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "sinners_window_shaft_01",
+      "bounds_min": [-5.2, 0.2, -3.8],
+      "bounds_max": [2.5, 5.0, 2.5],
+      "density": 0.038,
+      "scattering_rgb": [0.46, 0.58, 0.74],
+      "extinction": 0.050,
+      "anisotropy_g": 0.58,
+      "height_falloff": 0.5,
+      "source_emitter_id": "sinners_window_strip_key_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.06,
+    "min_floor_roughness": 0.38,
+    "max_bloom_luma": 0.25,
+    "max_ambient_lift": 0.05,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.08,
+    "rules": [
+      "Keep dark costumes (e.g. Tormentor) separated from dark masonry walls via directional rim, not flat ambient lift.",
+      "Preserve long hard-to-soft occlusion shadows across the cell floor."
+    ]
+  }
+}

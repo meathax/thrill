@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "about": "Surface class of every arena texture, by position in its disc file, judged by eye from the 4x set. Fighter textures are classed per pixel by build_material_maps.py, with the exceptions listed under fighters. No game pixels.",
+  "classes": {
+    "brick":    {"rough": [0.66, 0.94], "metal": 0.0,  "relief": 1.45, "macro": 1.2, "luma": 0.45, "depth": 2.6, "delight": 0.55},
+    "stone":    {"rough": [0.52, 0.90], "metal": 0.0,  "relief": 1.40, "macro": 1.2, "luma": 0.35, "depth": 3.0, "delight": 0.55},
+    "wetstone": {"rough": [0.20, 0.74], "metal": 0.0,  "relief": 1.30, "macro": 1.1, "luma": 0.35, "depth": 2.4, "delight": 0.55},
+    "asphalt":  {"rough": [0.16, 0.80], "metal": 0.0,  "relief": 1.00, "macro": 0.7, "luma": 0.20, "depth": 1.2, "delight": 0.45},
+    "concrete": {"rough": [0.42, 0.86], "metal": 0.0,  "relief": 0.90, "macro": 0.7, "luma": 0.15, "depth": 0.9, "delight": 0.55},
+    "plaster":  {"rough": [0.52, 0.90], "metal": 0.0,  "relief": 1.35, "macro": 1.0, "luma": 0.30, "depth": 1.8, "delight": 0.80},
+    "marble":   {"rough": [0.12, 0.44], "metal": 0.0,  "relief": 0.55, "macro": 0.5, "luma": 0.08, "depth": 0.5, "delight": 0.50},
+    "tile":     {"rough": [0.12, 0.52], "metal": 0.0,  "relief": 1.20, "macro": 0.8, "luma": 0.55, "depth": 1.4, "delight": 0.50},
+    "ceramic":  {"rough": [0.08, 0.36], "metal": 0.0,  "relief": 0.60, "macro": 0.8, "luma": 0.05, "depth": 0.5, "delight": 0.40},
+    "padding":  {"rough": [0.58, 0.84], "metal": 0.0,  "relief": 1.60, "macro": 1.8, "luma": 0.40, "depth": 3.4, "delight": 0.55},
+    "canvas":   {"rough": [0.62, 0.90], "metal": 0.0,  "relief": 0.70, "macro": 0.4, "luma": 0.10, "depth": 0.5, "delight": 0.60},
+    "paper":    {"rough": [0.40, 0.70], "metal": 0.0,  "relief": 0.30, "macro": 0.2, "luma": 0.05, "depth": 0.3, "delight": 0.20},
+    "painted":  {"rough": [0.30, 0.72], "metal": 0.12, "relief": 0.90, "macro": 0.8, "luma": 0.12, "depth": 0.8, "delight": 0.45},
+    "steel":    {"rough": [0.20, 0.58], "metal": 0.92, "relief": 1.20, "macro": 1.0, "luma": 0.25, "depth": 1.5, "delight": 0.55},
+    "plate":    {"rough": [0.16, 0.52], "metal": 0.95, "relief": 1.30, "macro": 0.7, "luma": 0.45, "depth": 1.1, "delight": 0.55},
+    "rust":     {"rough": [0.34, 0.88], "metal": 0.62, "relief": 1.30, "macro": 1.1, "luma": 0.25, "depth": 1.8, "delight": 0.50},
+    "fence":    {"rough": [0.28, 0.60], "metal": 0.85, "relief": 1.00, "macro": 0.6, "luma": 0.45, "depth": 0.8, "delight": 0.35},
+    "glass":    {"rough": [0.06, 0.24], "metal": 0.0,  "relief": 0.40, "macro": 0.4, "luma": 0.10, "depth": 0.4, "delight": 0.20},
+    "water":    {"rough": [0.04, 0.12], "metal": 0.0,  "relief": 0.60, "macro": 0.5, "luma": 0.30, "depth": 0.0, "delight": 0.30},
+    "lava":     {"rough": [0.40, 0.86], "metal": 0.0,  "relief": 1.40, "macro": 1.0, "luma": -0.50, "depth": 2.0, "delight": 0.0, "emit": "hot"},
+    "flame":    {"rough": [1.0, 1.0],   "metal": 0.0,  "relief": 0.0,  "macro": 0.0, "luma": 0.0,  "depth": 0.0, "delight": 0.0, "emit": "all"},
+    "lamp":     {"rough": [0.12, 0.40], "metal": 0.30, "relief": 0.50, "macro": 0.6, "luma": 0.0,  "depth": 0.0, "delight": 0.0, "emit": "bright"},
+    "sign":     {"rough": [0.20, 0.45], "metal": 0.0,  "relief": 0.30, "macro": 0.3, "luma": 0.0,  "depth": 0.0, "delight": 0.0, "emit": "bright"},
+    "grille":   {"rough": [0.26, 0.74], "metal": 0.70, "relief": 1.30, "macro": 1.1, "luma": 0.30, "depth": 1.8, "delight": 0.40, "emit": "red"},
+    "furnace":  {"rough": [0.40, 0.80], "metal": 0.10, "relief": 0.80, "macro": 0.8, "luma": 0.0,  "depth": 0.6, "delight": 0.0, "emit": "hot"},
+    "fighter":  {"rough": [0.30, 0.80], "metal": 0.0,  "relief": 0.85, "macro": 0.7, "luma": 0.05, "depth": 0.35, "delight": 0.35},
+    "fur":      {"rough": [0.46, 0.82], "metal": 0.0,  "relief": 1.50, "macro": 0.8, "luma": 0.55, "depth": 0.9, "delight": 0.35},
+    "flesh":    {"rough": [0.14, 0.46], "metal": 0.0,  "relief": 1.30, "macro": 1.0, "luma": 0.20, "depth": 0.7, "delight": 0.35},
+    "bone":     {"rough": [0.28, 0.62], "metal": 0.0,  "relief": 1.20, "macro": 1.2, "luma": 0.20, "depth": 0.8, "delight": 0.40},
+    "hide":     {"rough": [0.36, 0.74], "metal": 0.0,  "relief": 1.60, "macro": 0.9, "luma": 0.50, "depth": 1.0, "delight": 0.35}
+  },
+  "holes": {
+    "about": "Black texels are see-through on the PlayStation, so painted dirt and mortar became holes. By default only openings at least `wide` original texels in radius stay open; `open` lists textures whose every hole is real, `solid` those with none.",
+    "wide": 8,
+    "open": ["ALLEY:14", "ALLEY:15", "ARENA_ME:0", "ARENA_ME:1", "ARNLARGE:0", "BATH:8", "CAGE:0", "CAGE:2", "CAGE:3", "CAGE:4", "CHMBR:1", "CHMBR:2", "CHMBR:4", "JAIL:6", "JAIL:7", "JAIL:8", "JAIL:12", "MEAT:5", "MEAT:8", "PRACTICE:1", "PRACTICE:2"],
+    "bars": {"JAIL:11": [0.74, 1.0]},
+    "solid": ["ALLEY:9", "ARENAANM:0", "ARENAANM:1", "ARENAANM:2", "ARENAANM:3", "ARNLARGE:1", "ARNLARGE:2", "BATH:6", "CAGE:1", "CHMBR:3", "JAIL:0", "PRACTICE:0", "SEW:4", "SEW:5", "SEW:6", "SEW:7", "SEW:8", "SEW:12"]
+  },
+  "arena": {
+    "ALLEY":    ["concrete","concrete","concrete","plate","brick","brick","brick","sign","sign","asphalt","brick","steel","steel","glass","fence","fence","brick","brick","brick","brick"],
+    "ARENAANM": ["brick","brick","brick","brick"],
+    "ARENA_ME": ["steel","steel","tile","tile","tile","steel","steel","steel","steel","marble","marble","marble","marble","marble"],
+    "ARNLARGE": ["flame","stone","stone","furnace","stone","stone","stone","stone"],
+    "BATH":     ["concrete","painted","painted","painted","plaster","ceramic","tile","ceramic","ceramic","ceramic","steel","steel","ceramic","ceramic","ceramic","tile","tile","tile","tile","tile","tile","tile","tile","tile","plaster","plaster"],
+    "CAGE":     ["rust","lava","rust","rust","rust"],
+    "CHMBR":    ["steel","flame","flame","wetstone","steel","plaster","plaster","plaster","plaster","plaster","plaster","plaster","plaster"],
+    "JAIL":     ["concrete","concrete","concrete","steel","steel","plaster","paper","paper","paper","steel","ceramic","plaster","steel","plaster","plaster","plaster"],
+    "MEAT":     ["steel","plate","rust","rust","rust","lamp","rust","rust","steel","steel","steel","steel","steel","steel","steel","steel"],
+    "PAD":      ["padding","canvas","padding","padding","padding","padding"],
+    "PRACTICE": ["rust","grille","grille"],
+    "SEW":      ["rust","rust","rust","concrete","wetstone","wetstone","stone","stone","stone","stone","stone","stone","water"]
+  },
+  "fighters": {
+    "APE/APE3": "fur", "APE/APE4": "fur", "FIRE/FIRE2": "flesh", "FIRE/FIRE3": "bone", "JESTER/JESTER5": "hide"
+  },
+  "chain": ["TORTURE/TORTURE1", "TORTURE/TORTURE2", "TORTURE/TORTURE3", "TORTURE/TORTURE4", "TORTURE/TORTURE5", "TORTURE/TORTURE6", "IMP/IMP2", "CONTORT/CONTORT1", "DEMON/DEMON1", "DEMON/DEMON2", "DEMON/DEMON3", "DEMON/DEMON4"]
+}

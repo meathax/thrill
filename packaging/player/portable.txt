@@ -1,0 +1,2 @@
+portable=1
+The game, its settings and saves are kept in the data folder next to ThrillKill.exe.

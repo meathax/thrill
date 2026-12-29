@@ -1,0 +1,464 @@
+#version 450
+/*
+ * tk_pcss_lighting.comp — Thrill Kill Remaster M6 Raster PCSS + Visibility-Weighted
+ *                         Irradiance Probes + Calibrated Baked-Lighting Shading Pass
+ *
+ * Matches the std430 GPU buffer contracts in src/remaster/tk_raster_lighting.h:
+ *   - Texel-snapped per-light shadow atlas with guard-band UV clamping
+ *   - Alpha-aware PCSS blocker search & distance-scaled penumbra PCF
+ *   - 6-basis directional ambient-cube irradiance probes with backface wall-leak rejection
+ *   - Calibrated irradiance ratio clamping + baked highlight/dark protection
+ *   - Bounded localized arena fog volumes (drains, floor grates, furnaces)
+ *   - Developer-only frozen-scene inspector solo modes & exact original fallback
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float TK_PI = 3.14159265359;
+const float TK_GOLDEN_ANGLE = 2.39996323;
+
+const uint TK_EMITTER_AREA_RECT   = 0u;
+const uint TK_EMITTER_AREA_STRIP  = 1u;
+const uint TK_EMITTER_SPOT        = 2u;
+const uint TK_EMITTER_POINT       = 3u;
+const uint TK_EMITTER_DIRECTIONAL = 4u;
+
+const uint TK_SOLO_NONE           = 0u;
+const uint TK_SOLO_DIRECT         = 1u;
+const uint TK_SOLO_INDIRECT       = 2u;
+const uint TK_SOLO_SPECULAR       = 3u;
+const uint TK_SOLO_VISIBILITY     = 4u;
+const uint TK_SOLO_MATERIAL       = 5u;
+const uint TK_SOLO_PAINTED_BASE   = 6u;
+
+const uint TK_MAT_FLAG_FLOOR      = 1u << 0;
+const uint TK_MAT_FLAG_SKIN       = 1u << 1;
+const uint TK_MAT_FLAG_FRESH_BLOOD = 1u << 2;
+
+struct GpuLight {
+    mat4 light_view_proj;
+    vec4 position_radius;     /* xyz = pos, w = falloff_radius */
+    vec4 direction_exponent;  /* xyz = dir, w = falloff_exponent */
+    vec4 color_intensity;     /* rgb = linear color, w = intensity */
+    vec4 atlas_rect_uv;       /* xy = uv_min, zw = uv_max (guard-band inset) */
+    vec4 extent_cones;        /* xy = extent, z = cos_inner, w = cos_outer */
+    vec4 shadow_params;       /* x = normal_bias, y = slope_bias, z = depth_span, w = texel_world_size */
+    uvec4 flags;              /* x = type, y = casts_shadows, z = alpha_aware, w = layer_mask */
+};
+
+struct GpuSurfaceProfile {
+    vec4 pbr_params;          /* x = rough_base, y = rough_min, z = rough_max, w = metallic */
+    vec4 f0_relief;           /* xyz = specular_f0_rgb, w = normal_relief_scale */
+    vec4 ratio_bounds;        /* x = min_ratio, y = max_ratio, z = baked_hi_luma, w = baked_dark_luma */
+    vec4 wet_params;          /* x = wet_rough_floor, y = wet_darken, z = clearcoat, w = protect_flag */
+};
+
+struct GpuIrradianceProbe {
+    vec4 pos_valid;           /* xyz = world pos, w = 1.0 if valid */
+    vec4 face_pos_x;
+    vec4 face_neg_x;
+    vec4 face_pos_y;
+    vec4 face_neg_y;
+    vec4 face_pos_z;
+    vec4 face_neg_z;
+};
+
+struct GpuFogVolume {
+    vec4 bounds_min_density;  /* xyz = min, w = density */
+    vec4 bounds_max_ext;      /* xyz = max, w = extinction */
+    vec4 scatter_aniso;       /* rgb = scattering_rgb, w = anisotropy_g */
+    vec4 height_pad;          /* x = height_falloff */
+};
+
+/* G-buffer & Shadow Atlas bindings */
+layout(set = 0, binding = 0) uniform sampler2D u_gbuf_albedo;     /* rgb = linear painted base, a = wetness */
+layout(set = 0, binding = 1) uniform sampler2D u_gbuf_world_pos;  /* xyz = world pos, w = linear view depth */
+layout(set = 0, binding = 2) uniform sampler2D u_gbuf_normal;     /* xyz = world normal, w = roughness override (-1 if unused) */
+layout(set = 0, binding = 3) uniform usampler2D u_gbuf_meta;      /* r = profile_idx, g = layer_mask, b = mat_flags, a = actor_slot */
+layout(set = 0, binding = 4) uniform sampler2D u_shadow_atlas;    /* r = linear [0,1] depth, g = cutout opacity [0,1] */
+
+layout(std430, set = 0, binding = 5) readonly buffer LightBuffer {
+    GpuLight lights[];
+};
+
+layout(std430, set = 0, binding = 6) readonly buffer ProfileBuffer {
+    GpuSurfaceProfile profiles[];
+};
+
+layout(std430, set = 0, binding = 7) readonly buffer ProbeBuffer {
+    GpuIrradianceProbe probes[];
+};
+
+layout(std430, set = 0, binding = 8) readonly buffer FogBuffer {
+    GpuFogVolume fogs[];
+};
+
+layout(set = 0, binding = 9, rgba16f) uniform writeonly image2D u_out_hdr;
+layout(set = 0, binding = 10, r16f) uniform writeonly image2D u_out_vis;
+
+layout(push_constant) uniform PushConstants {
+    uint viewport_w;
+    uint viewport_h;
+    uint light_count;
+    uint fog_count;
+    vec4 camera_pos_ev;       /* xyz = camera pos, w = exposure_ev */
+    vec4 probe_origin_scale;  /* xyz = grid origin, w = indirect_scale */
+    vec4 probe_cell_bias;     /* xyz = cell size, w = wall_leak_bias */
+    uvec4 probe_counts_mode;  /* xyz = nx,ny,nz, w = solo_mode */
+    vec4 guard_params;        /* x = ref_irradiance, y = max_skin_green_shift, z = min_floor_rough, w = fallback_flag */
+} pc;
+
+float rgb_luma(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+float interleaved_gradient_noise(ivec2 px) {
+    return fract(52.9829189 * fract(dot(vec2(px), vec2(0.06711056, 0.00583715))));
+}
+
+vec2 vogel_disk_sample(int idx, int count, float phi) {
+    float r = sqrt((float(idx) + 0.5) / float(count));
+    float theta = float(idx) * TK_GOLDEN_ANGLE + phi;
+    return vec2(cos(theta), sin(theta)) * r;
+}
+
+float evaluate_pcss(GpuLight light, vec3 world_pos, vec3 N, vec3 L, ivec2 px) {
+    if (light.flags.y == 0u) return 1.0;
+
+    float ndotl = max(0.0, dot(N, L));
+    float slope = sqrt(max(0.0, 1.0 - ndotl * ndotl)) / max(ndotl, 0.05);
+    vec3 biased_pos = world_pos + N * light.shadow_params.x;
+
+    vec4 clip = light.light_view_proj * vec4(biased_pos, 1.0);
+    if (abs(clip.w) < 1e-6) return 1.0;
+    vec3 ndc = clip.xyz / clip.w;
+    vec2 local_uv = ndc.xy * 0.5 + 0.5;
+    float recv_depth = ndc.z;
+
+    if (local_uv.x < 0.0 || local_uv.x > 1.0 || local_uv.y < 0.0 || local_uv.y > 1.0 ||
+        recv_depth <= 0.0 || recv_depth >= 1.0) {
+        return 1.0;
+    }
+
+    vec2 tile_min = light.atlas_rect_uv.xy;
+    vec2 tile_max = light.atlas_rect_uv.zw;
+    vec2 tile_span = tile_max - tile_min;
+    vec2 atlas_uv = tile_min + local_uv * tile_span;
+
+    float depth_span = max(light.shadow_params.z, 1.0);
+    float depth_bias = (light.shadow_params.y * clamp(slope, 0.0, 4.0)) / depth_span;
+    float biased_recv = recv_depth - depth_bias;
+
+    float light_size = max(light.extent_cones.x, light.extent_cones.y);
+    float texel_world = max(light.shadow_params.w, 1e-4);
+    vec2 atlas_dims = vec2(textureSize(u_shadow_atlas, 0));
+    vec2 inv_atlas = 1.0 / max(atlas_dims, vec2(1.0));
+
+    float max_radius_texels = 16.0;
+    float search_texels = clamp((light_size / texel_world) * 0.5, 1.5, max_radius_texels);
+    float rot = interleaved_gradient_noise(px) * 2.0 * TK_PI;
+    bool alpha_aware = (light.flags.z != 0u);
+
+    /* Step 1: Blocker search */
+    const int TAPS = 16;
+    float blocker_sum = 0.0;
+    int blocker_cnt = 0;
+    for (int i = 0; i < TAPS; ++i) {
+        vec2 off = vogel_disk_sample(i, TAPS, rot) * search_texels * inv_atlas;
+        vec2 suv = clamp(atlas_uv + off, tile_min, tile_max);
+        vec2 s = textureLod(u_shadow_atlas, suv, 0.0).rg;
+        bool blocks = (!alpha_aware || s.g >= 0.5) && (s.r < biased_recv);
+        if (blocks) {
+            blocker_sum += s.r;
+            blocker_cnt += 1;
+        }
+    }
+
+    if (blocker_cnt == 0) {
+        return 1.0;
+    }
+
+    /* Step 2: Distance-scaled penumbra width */
+    float avg_blocker = blocker_sum / float(blocker_cnt);
+    float blocker_sep_world = max(0.0, (recv_depth - avg_blocker) * depth_span);
+    float light_dist = max(0.5, length(light.position_radius.xyz - world_pos));
+    float denom = max(0.25, light_dist - blocker_sep_world);
+    float penumbra_world = light_size * (blocker_sep_world / denom);
+    float penumbra_texels = clamp(penumbra_world / texel_world, 0.35, max_radius_texels);
+
+    /* Step 3: Variable-radius PCF */
+    float lit = 0.0;
+    for (int i = 0; i < TAPS; ++i) {
+        vec2 off = vogel_disk_sample(i, TAPS, rot + 0.7) * penumbra_texels * inv_atlas;
+        vec2 suv = clamp(atlas_uv + off, tile_min, tile_max);
+        vec2 s = textureLod(u_shadow_atlas, suv, 0.0).rg;
+        bool occ = (!alpha_aware || s.g >= 0.5) && (s.r < biased_recv);
+        lit += occ ? 0.0 : 1.0;
+    }
+    return lit / float(TAPS);
+}
+
+vec3 eval_ambient_cube(GpuIrradianceProbe p, vec3 n) {
+    vec3 n2 = n * n;
+    vec3 cx = (n.x >= 0.0) ? p.face_pos_x.rgb : p.face_neg_x.rgb;
+    vec3 cy = (n.y >= 0.0) ? p.face_pos_y.rgb : p.face_neg_y.rgb;
+    vec3 cz = (n.z >= 0.0) ? p.face_pos_z.rgb : p.face_neg_z.rgb;
+    return cx * n2.x + cy * n2.y + cz * n2.z;
+}
+
+vec3 sample_visibility_weighted_probes(vec3 world_pos, vec3 N) {
+    uvec3 counts = pc.probe_counts_mode.xyz;
+    if (counts.x < 2u || counts.y < 2u || counts.z < 2u) {
+        return vec3(0.0);
+    }
+    vec3 cell = max(pc.probe_cell_bias.xyz, vec3(1e-4));
+    vec3 grid_f = clamp((world_pos - pc.probe_origin_scale.xyz) / cell,
+                        vec3(0.0), vec3(counts - uvec3(1u)) - vec3(1e-4));
+    uvec3 base = uvec3(floor(grid_f));
+    vec3 f = grid_f - vec3(base);
+
+    vec3 accum = vec3(0.0);
+    float w_sum = 0.0;
+
+    for (uint dz = 0u; dz < 2u; ++dz) {
+        float wz = (dz != 0u) ? f.z : (1.0 - f.z);
+        uint iz = min(counts.z - 1u, base.z + dz);
+        for (uint dy = 0u; dy < 2u; ++dy) {
+            float wy = (dy != 0u) ? f.y : (1.0 - f.y);
+            uint iy = min(counts.y - 1u, base.y + dy);
+            for (uint dx = 0u; dx < 2u; ++dx) {
+                float wx = (dx != 0u) ? f.x : (1.0 - f.x);
+                uint ix = min(counts.x - 1u, base.x + dx);
+
+                uint idx = (iz * counts.y + iy) * counts.x + ix;
+                GpuIrradianceProbe p = probes[idx];
+                if (p.pos_valid.w < 0.5) continue;
+
+                vec3 to_probe = p.pos_valid.xyz - world_pos;
+                float dist = length(to_probe);
+                float normal_w = 1.0;
+                if (dist > 1e-4) {
+                    float ndot = dot(N, to_probe / dist);
+                    /* Smooth backface wall-leak rejection */
+                    float wrap = clamp((ndot + 0.15) / 1.15, 0.0, 1.0);
+                    normal_w = wrap * wrap;
+                }
+                float w = wx * wy * wz * normal_w;
+                if (w > 1e-6) {
+                    accum += eval_ambient_cube(p, N) * w;
+                    w_sum += w;
+                }
+            }
+        }
+    }
+    return (w_sum > 1e-6) ? (accum / w_sum) : vec3(0.0);
+}
+
+vec3 eval_ggx_specular(vec3 N, vec3 V, vec3 L, float rough, vec3 f0, float clearcoat) {
+    float ndotl = max(0.0, dot(N, L));
+    float ndotv = max(1e-4, dot(N, V));
+    if (ndotl <= 0.0) return vec3(0.0);
+
+    vec3 H = normalize(L + V);
+    float ndoth = max(0.0, dot(N, H));
+    float vdoth = max(0.0, dot(V, H));
+    float a = max(0.02, rough * rough);
+    float a2 = a * a;
+    float d_den = ndoth * ndoth * (a2 - 1.0) + 1.0;
+    float D = a2 / max(1e-5, TK_PI * d_den * d_den);
+    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    float G = (ndotv / (ndotv * (1.0 - k) + k)) * (ndotl / (ndotl * (1.0 - k) + k));
+    vec3 F = f0 + (vec3(1.0) - f0) * pow(1.0 - vdoth, 5.0);
+    /* Energy-conserving multi-scatter GGX compensation (Turquin 2019 approximation) */
+    float ess = clamp(1.0 - 0.28 * rough * (1.0 - 0.5 * ndotv), 0.35, 1.0);
+    vec3 multi_scatter = 1.0 + f0 * ((1.0 / ess) - 1.0);
+    vec3 base_spec = ((D * G * F) / max(1e-4, 4.0 * ndotv * ndotl)) * multi_scatter;
+
+    /* Dual-lobe wet clearcoat for fresh blood pools, slick tile, and varnished steel */
+    if (clearcoat > 0.01) {
+        const float ca = 0.055;
+        const float ca2 = ca * ca;
+        float cd_den = ndoth * ndoth * (ca2 - 1.0) + 1.0;
+        float cD = ca2 / max(1e-5, TK_PI * cd_den * cd_den);
+        float cV = 0.25 / max(1e-4, vdoth * vdoth);
+        float cF = 0.04 + 0.96 * pow(1.0 - vdoth, 5.0);
+        base_spec += vec3(cD * cV * cF * clearcoat * 0.35);
+    }
+    return base_spec;
+}
+
+void apply_localized_fog(vec3 cam_pos, vec3 world_pos, inout vec3 color) {
+    vec3 seg = world_pos - cam_pos;
+    float seg_len = length(seg);
+    if (seg_len < 1e-4 || pc.fog_count == 0u) return;
+    vec3 ray_dir = seg / seg_len;
+
+    for (uint i = 0u; i < pc.fog_count; ++i) {
+        GpuFogVolume fv = fogs[i];
+        vec3 inv_d = 1.0 / mix(ray_dir, vec3(1e-6), lessThan(abs(ray_dir), vec3(1e-6)));
+        vec3 t0 = (fv.bounds_min_density.xyz - cam_pos) * inv_d;
+        vec3 t1 = (fv.bounds_max_ext.xyz - cam_pos) * inv_d;
+        vec3 tmin_v = min(t0, t1);
+        vec3 tmax_v = max(t0, t1);
+        float t_enter = max(max(tmin_v.x, tmin_v.y), max(tmin_v.z, 0.0));
+        float t_exit  = min(min(tmax_v.x, tmax_v.y), min(tmax_v.z, seg_len));
+        if (t_exit <= t_enter) continue;
+
+        float dist_in_vol = t_exit - t_enter;
+        vec3 mid_p = cam_pos + ray_dir * (0.5 * (t_enter + t_exit));
+        float rel_h = max(0.0, mid_p.y - fv.bounds_min_density.y);
+        float h_factor = exp(-rel_h * max(0.0, fv.height_pad.x));
+        float optical_depth = dist_in_vol * fv.bounds_max_ext.w * h_factor;
+        float transmittance = exp(-optical_depth);
+        vec3 in_scatter = fv.scatter_aniso.rgb * (1.0 - transmittance) * clamp(fv.bounds_min_density.w * 8.0, 0.0, 1.0);
+        color = color * transmittance + in_scatter;
+    }
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= int(pc.viewport_w) || px.y >= int(pc.viewport_h)) {
+        return;
+    }
+
+    vec4 albedo_wet = texelFetch(u_gbuf_albedo, px, 0);
+    vec4 pos_depth  = texelFetch(u_gbuf_world_pos, px, 0);
+    vec4 norm_rough = texelFetch(u_gbuf_normal, px, 0);
+    uvec4 meta      = texelFetch(u_gbuf_meta, px, 0);
+
+    vec3 painted_base = albedo_wet.rgb;
+    uint solo_mode = pc.probe_counts_mode.w;
+    bool fallback_active = (pc.guard_params.w > 0.5);
+
+    /* Exact original painted texture & palette passthrough on fallback or empty background */
+    if (fallback_active || solo_mode == TK_SOLO_PAINTED_BASE || pos_depth.w <= 0.0) {
+        imageStore(u_out_hdr, px, vec4(painted_base, 1.0));
+        imageStore(u_out_vis, px, vec4(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    GpuSurfaceProfile prof = profiles[meta.r];
+    uint surface_layer = meta.g;
+    uint mat_flags = meta.b;
+
+    float wetness = clamp(albedo_wet.a, 0.0, 1.0);
+    float rough = (norm_rough.w >= 0.0) ? norm_rough.w : prof.pbr_params.x;
+    rough = clamp(rough, prof.pbr_params.y, prof.pbr_params.z);
+    rough = mix(rough, prof.wet_params.x, wetness);
+    if ((mat_flags & TK_MAT_FLAG_FLOOR) != 0u && (mat_flags & TK_MAT_FLAG_FRESH_BLOOD) == 0u) {
+        rough = max(rough, pc.guard_params.z);
+    }
+
+    vec3 N = normalize(norm_rough.xyz);
+    vec3 V = normalize(pc.camera_pos_ev.xyz - pos_depth.xyz);
+
+    vec3 direct_irr = vec3(0.0);
+    vec3 spec_total = vec3(0.0);
+    float vis_accum = 0.0;
+    float vis_weight = 0.0;
+
+    for (uint i = 0u; i < pc.light_count; ++i) {
+        GpuLight lt = lights[i];
+        if ((lt.flags.w & surface_layer) == 0u) continue;
+
+        uint ltype = lt.flags.x;
+        vec3 L;
+        float atten = 1.0;
+
+        if (ltype == TK_EMITTER_DIRECTIONAL) {
+            L = normalize(-lt.direction_exponent.xyz);
+        } else {
+            vec3 to_l = lt.position_radius.xyz - pos_depth.xyz;
+            float dist = length(to_l);
+            if (dist >= lt.position_radius.w || dist < 1e-4) continue;
+            L = to_l / dist;
+            float r_norm = clamp(dist / lt.position_radius.w, 0.0, 1.0);
+            float win = pow(1.0 - r_norm * r_norm, 2.0);
+            atten = win / pow(1.0 + dist * 0.35, lt.direction_exponent.w);
+
+            if (ltype == TK_EMITTER_SPOT || ltype == TK_EMITTER_AREA_RECT || ltype == TK_EMITTER_AREA_STRIP) {
+                float cos_t = dot(-L, normalize(lt.direction_exponent.xyz));
+                float spot = clamp((cos_t - lt.extent_cones.w) / max(1e-4, lt.extent_cones.z - lt.extent_cones.w), 0.0, 1.0);
+                atten *= spot * spot;
+            }
+        }
+
+        float ndotl = max(0.0, dot(N, L));
+        if (ndotl <= 0.0 || atten <= 1e-5) continue;
+
+        float vis = evaluate_pcss(lt, pos_depth.xyz, N, L, px);
+        vec3 irr = lt.color_intensity.rgb * (lt.color_intensity.w * atten * ndotl * vis);
+        direct_irr += irr;
+        float coat = clamp(prof.wet_params.z * max(wetness, ((mat_flags & TK_MAT_FLAG_FRESH_BLOOD) != 0u) ? 1.0 : 0.0), 0.0, 1.0);
+        spec_total += eval_ggx_specular(N, V, L, rough, prof.f0_relief.rgb, coat) * irr;
+
+        vis_accum += vis * lt.color_intensity.w;
+        vis_weight += lt.color_intensity.w;
+    }
+
+    float avg_vis = (vis_weight > 1e-5) ? (vis_accum / vis_weight) : 1.0;
+    vec3 indirect_irr = sample_visibility_weighted_probes(pos_depth.xyz, N);
+
+    /* Baked dark protection */
+    float base_luma = rgb_luma(painted_base);
+    float dark_thresh = prof.ratio_bounds.w;
+    float dark_scale = 1.0;
+    if (base_luma < dark_thresh && dark_thresh > 1e-4) {
+        float dt = clamp(base_luma / dark_thresh, 0.0, 1.0);
+        dark_scale = 0.15 + 0.85 * dt * dt;
+    }
+    indirect_irr *= dark_scale;
+
+    vec3 total_irr = direct_irr + indirect_irr;
+    float ref_irr = max(1e-4, pc.guard_params.x);
+
+    /* Skin green-cast rejection guard */
+    if ((mat_flags & TK_MAT_FLAG_SKIN) != 0u) {
+        float rb_avg = 0.5 * (total_irr.r + total_irr.b);
+        float max_g = rb_avg + pc.guard_params.y * max(ref_irr, rb_avg);
+        total_irr.g = min(total_irr.g, max_g);
+    }
+
+    /* Calibrated irradiance ratio clamping + baked highlight protection */
+    float total_luma = rgb_luma(total_irr);
+    float ratio = clamp(total_luma / ref_irr, prof.ratio_bounds.x, prof.ratio_bounds.y);
+    float hi_thresh = prof.ratio_bounds.z;
+    if (base_luma > hi_thresh && ratio > 1.0) {
+        float hi_t = clamp((base_luma - hi_thresh) / max(0.05, 1.0 - hi_thresh), 0.0, 1.0);
+        ratio = min(ratio, 1.0 + (ratio - 1.0) * (1.0 - 0.85 * hi_t));
+        spec_total *= (1.0 - 0.55 * hi_t);
+    }
+
+    vec3 irr_chroma = (total_luma > 1e-5) ? (total_irr / total_luma) : vec3(1.0);
+    float direct_frac = (total_luma > 1e-5) ? clamp(rgb_luma(direct_irr) / total_luma, 0.0, 1.0) : 0.0;
+
+    vec3 wet_albedo = painted_base * mix(1.0, prof.wet_params.y, wetness);
+    float diff_energy = 1.0 - prof.pbr_params.w * 0.85;
+    vec3 diffuse_total = wet_albedo * irr_chroma * (ratio * diff_energy);
+    vec3 direct_col = diffuse_total * direct_frac;
+    vec3 indirect_col = diffuse_total * (1.0 - direct_frac);
+
+    vec3 final_col;
+    if (solo_mode == TK_SOLO_DIRECT) {
+        final_col = direct_col;
+    } else if (solo_mode == TK_SOLO_INDIRECT) {
+        final_col = indirect_col;
+    } else if (solo_mode == TK_SOLO_SPECULAR) {
+        final_col = spec_total;
+    } else if (solo_mode == TK_SOLO_VISIBILITY) {
+        final_col = vec3(avg_vis);
+    } else if (solo_mode == TK_SOLO_MATERIAL) {
+        final_col = vec3(rough, prof.pbr_params.w, prof.f0_relief.x);
+    } else {
+        final_col = direct_col + indirect_col + spec_total;
+        apply_localized_fog(pc.camera_pos_ev.xyz, pos_depth.xyz, final_col);
+    }
+
+    float exposure_mult = exp2(pc.camera_pos_ev.w);
+    if (solo_mode == TK_SOLO_NONE) {
+        final_col *= exposure_mult;
+    }
+
+    imageStore(u_out_hdr, px, vec4(final_col, 1.0));
+    imageStore(u_out_vis, px, vec4(avg_vis, 0.0, 0.0, 0.0));
+}

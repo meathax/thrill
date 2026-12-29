@@ -1,0 +1,1775 @@
+{
+  "schema": "tk-prompt-atlas-v1",
+  "aesthetic": "Forged iron caps with cut, lit signs; lettering in Saira (SIL OFL 1.1)",
+  "cols": 18,
+  "rows": 6,
+  "glyph_count": 108,
+  "atlases": {
+    "1x": {
+      "file": "tk_prompts_1x.png",
+      "cell_px": 32,
+      "cols": 18,
+      "rows": 6,
+      "width": 576,
+      "height": 192,
+      "png_bytes": 141552,
+      "png_sha256": "1a44297ed2982370861ebfaa7037488f9c6a6add4627ef006e3ae099f3107e7b",
+      "rgba_sha256": "ea4c78e6b7e63ebefb8d7d147b55839053dcd0992af70501583536b6574be1a0",
+      "rgba_crc32": "0x70597f44"
+    },
+    "2x": {
+      "file": "tk_prompts_2x.png",
+      "cell_px": 64,
+      "cols": 18,
+      "rows": 6,
+      "width": 1152,
+      "height": 384,
+      "png_bytes": 496561,
+      "png_sha256": "452b7f7202b4cbaa8f09019e8b848aace937e6aeb38e8f60a1ad288add4ba5a1",
+      "rgba_sha256": "c16f779d96d6218e6261c3652f59ff2b27b62debd47758d987f5ca613baa24df",
+      "rgba_crc32": "0x773aec19"
+    },
+    "4x": {
+      "file": "tk_prompts_4x.png",
+      "cell_px": 128,
+      "cols": 18,
+      "rows": 6,
+      "width": 2304,
+      "height": 768,
+      "png_bytes": 1633921,
+      "png_sha256": "e4a3afec84a2f98fc15e225162669e092f0e6b678042df5518cf51442c2eefd2",
+      "rgba_sha256": "bc401820207e72cf17d14c4d682ef0acd82136364847b2f170c744aadfaafeb2",
+      "rgba_crc32": "0x6aa98db5"
+    }
+  },
+  "glyphs": [
+    {
+      "id": 0,
+      "enum": "TK_GLYPH_XBOX_A",
+      "set": "xbox",
+      "slug": "a",
+      "label": "A",
+      "col": 0,
+      "row": 0,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.0,
+        "u1": 0.055556,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/a.svg"
+    },
+    {
+      "id": 1,
+      "enum": "TK_GLYPH_XBOX_B",
+      "set": "xbox",
+      "slug": "b",
+      "label": "B",
+      "col": 1,
+      "row": 0,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.0,
+        "u1": 0.111111,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/b.svg"
+    },
+    {
+      "id": 2,
+      "enum": "TK_GLYPH_XBOX_X",
+      "set": "xbox",
+      "slug": "x",
+      "label": "X",
+      "col": 2,
+      "row": 0,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.0,
+        "u1": 0.166667,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/x.svg"
+    },
+    {
+      "id": 3,
+      "enum": "TK_GLYPH_XBOX_Y",
+      "set": "xbox",
+      "slug": "y",
+      "label": "Y",
+      "col": 3,
+      "row": 0,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.0,
+        "u1": 0.222222,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/y.svg"
+    },
+    {
+      "id": 4,
+      "enum": "TK_GLYPH_XBOX_LB",
+      "set": "xbox",
+      "slug": "lb",
+      "label": "LB",
+      "col": 4,
+      "row": 0,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.0,
+        "u1": 0.277778,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/lb.svg"
+    },
+    {
+      "id": 5,
+      "enum": "TK_GLYPH_XBOX_RB",
+      "set": "xbox",
+      "slug": "rb",
+      "label": "RB",
+      "col": 5,
+      "row": 0,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.0,
+        "u1": 0.333333,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/rb.svg"
+    },
+    {
+      "id": 6,
+      "enum": "TK_GLYPH_XBOX_LT",
+      "set": "xbox",
+      "slug": "lt",
+      "label": "LT",
+      "col": 6,
+      "row": 0,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.0,
+        "u1": 0.388889,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/lt.svg"
+    },
+    {
+      "id": 7,
+      "enum": "TK_GLYPH_XBOX_RT",
+      "set": "xbox",
+      "slug": "rt",
+      "label": "RT",
+      "col": 7,
+      "row": 0,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.0,
+        "u1": 0.444444,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/rt.svg"
+    },
+    {
+      "id": 8,
+      "enum": "TK_GLYPH_XBOX_MENU",
+      "set": "xbox",
+      "slug": "menu",
+      "label": "Menu",
+      "col": 8,
+      "row": 0,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.0,
+        "u1": 0.5,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/menu.svg"
+    },
+    {
+      "id": 9,
+      "enum": "TK_GLYPH_XBOX_VIEW",
+      "set": "xbox",
+      "slug": "view",
+      "label": "View",
+      "col": 9,
+      "row": 0,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.0,
+        "u1": 0.555556,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/view.svg"
+    },
+    {
+      "id": 10,
+      "enum": "TK_GLYPH_XBOX_LS",
+      "set": "xbox",
+      "slug": "ls",
+      "label": "LS",
+      "col": 10,
+      "row": 0,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.0,
+        "u1": 0.611111,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/ls.svg"
+    },
+    {
+      "id": 11,
+      "enum": "TK_GLYPH_XBOX_RS",
+      "set": "xbox",
+      "slug": "rs",
+      "label": "RS",
+      "col": 11,
+      "row": 0,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.0,
+        "u1": 0.666667,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/rs.svg"
+    },
+    {
+      "id": 12,
+      "enum": "TK_GLYPH_XBOX_L3_R3",
+      "set": "xbox",
+      "slug": "l3_r3",
+      "label": "LS+RS",
+      "col": 12,
+      "row": 0,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.0,
+        "u1": 0.722222,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/l3_r3.svg"
+    },
+    {
+      "id": 13,
+      "enum": "TK_GLYPH_XBOX_DPAD_UP",
+      "set": "xbox",
+      "slug": "dpad_up",
+      "label": "D-Pad Up",
+      "col": 13,
+      "row": 0,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.0,
+        "u1": 0.777778,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/dpad_up.svg"
+    },
+    {
+      "id": 14,
+      "enum": "TK_GLYPH_XBOX_DPAD_DOWN",
+      "set": "xbox",
+      "slug": "dpad_down",
+      "label": "D-Pad Down",
+      "col": 14,
+      "row": 0,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.0,
+        "u1": 0.833333,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/dpad_down.svg"
+    },
+    {
+      "id": 15,
+      "enum": "TK_GLYPH_XBOX_DPAD_LEFT",
+      "set": "xbox",
+      "slug": "dpad_left",
+      "label": "D-Pad Left",
+      "col": 15,
+      "row": 0,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.0,
+        "u1": 0.888889,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/dpad_left.svg"
+    },
+    {
+      "id": 16,
+      "enum": "TK_GLYPH_XBOX_DPAD_RIGHT",
+      "set": "xbox",
+      "slug": "dpad_right",
+      "label": "D-Pad Right",
+      "col": 16,
+      "row": 0,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.0,
+        "u1": 0.944444,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/dpad_right.svg"
+    },
+    {
+      "id": 17,
+      "enum": "TK_GLYPH_XBOX_DPAD_ALL",
+      "set": "xbox",
+      "slug": "dpad_all",
+      "label": "D-Pad",
+      "col": 17,
+      "row": 0,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.0,
+        "u1": 1.0,
+        "v1": 0.166667
+      },
+      "svg": "svg/xbox/dpad_all.svg"
+    },
+    {
+      "id": 18,
+      "enum": "TK_GLYPH_PS_CROSS",
+      "set": "playstation",
+      "slug": "cross",
+      "label": "Cross",
+      "col": 0,
+      "row": 1,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.166667,
+        "u1": 0.055556,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/cross.svg"
+    },
+    {
+      "id": 19,
+      "enum": "TK_GLYPH_PS_CIRCLE",
+      "set": "playstation",
+      "slug": "circle",
+      "label": "Circle",
+      "col": 1,
+      "row": 1,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.166667,
+        "u1": 0.111111,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/circle.svg"
+    },
+    {
+      "id": 20,
+      "enum": "TK_GLYPH_PS_SQUARE",
+      "set": "playstation",
+      "slug": "square",
+      "label": "Square",
+      "col": 2,
+      "row": 1,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.166667,
+        "u1": 0.166667,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/square.svg"
+    },
+    {
+      "id": 21,
+      "enum": "TK_GLYPH_PS_TRIANGLE",
+      "set": "playstation",
+      "slug": "triangle",
+      "label": "Triangle",
+      "col": 3,
+      "row": 1,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.166667,
+        "u1": 0.222222,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/triangle.svg"
+    },
+    {
+      "id": 22,
+      "enum": "TK_GLYPH_PS_L1",
+      "set": "playstation",
+      "slug": "l1",
+      "label": "L1",
+      "col": 4,
+      "row": 1,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.166667,
+        "u1": 0.277778,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/l1.svg"
+    },
+    {
+      "id": 23,
+      "enum": "TK_GLYPH_PS_R1",
+      "set": "playstation",
+      "slug": "r1",
+      "label": "R1",
+      "col": 5,
+      "row": 1,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.166667,
+        "u1": 0.333333,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/r1.svg"
+    },
+    {
+      "id": 24,
+      "enum": "TK_GLYPH_PS_L2",
+      "set": "playstation",
+      "slug": "l2",
+      "label": "L2",
+      "col": 6,
+      "row": 1,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.166667,
+        "u1": 0.388889,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/l2.svg"
+    },
+    {
+      "id": 25,
+      "enum": "TK_GLYPH_PS_R2",
+      "set": "playstation",
+      "slug": "r2",
+      "label": "R2",
+      "col": 7,
+      "row": 1,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.166667,
+        "u1": 0.444444,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/r2.svg"
+    },
+    {
+      "id": 26,
+      "enum": "TK_GLYPH_PS_START",
+      "set": "playstation",
+      "slug": "start",
+      "label": "Start",
+      "col": 8,
+      "row": 1,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.166667,
+        "u1": 0.5,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/start.svg"
+    },
+    {
+      "id": 27,
+      "enum": "TK_GLYPH_PS_SELECT",
+      "set": "playstation",
+      "slug": "select",
+      "label": "Select",
+      "col": 9,
+      "row": 1,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.166667,
+        "u1": 0.555556,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/select.svg"
+    },
+    {
+      "id": 28,
+      "enum": "TK_GLYPH_PS_L3",
+      "set": "playstation",
+      "slug": "l3",
+      "label": "L3",
+      "col": 10,
+      "row": 1,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.166667,
+        "u1": 0.611111,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/l3.svg"
+    },
+    {
+      "id": 29,
+      "enum": "TK_GLYPH_PS_R3",
+      "set": "playstation",
+      "slug": "r3",
+      "label": "R3",
+      "col": 11,
+      "row": 1,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.166667,
+        "u1": 0.666667,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/r3.svg"
+    },
+    {
+      "id": 30,
+      "enum": "TK_GLYPH_PS_L3_R3",
+      "set": "playstation",
+      "slug": "l3_r3",
+      "label": "L3+R3",
+      "col": 12,
+      "row": 1,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.166667,
+        "u1": 0.722222,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/l3_r3.svg"
+    },
+    {
+      "id": 31,
+      "enum": "TK_GLYPH_PS_DPAD_UP",
+      "set": "playstation",
+      "slug": "dpad_up",
+      "label": "D-Pad Up",
+      "col": 13,
+      "row": 1,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.166667,
+        "u1": 0.777778,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/dpad_up.svg"
+    },
+    {
+      "id": 32,
+      "enum": "TK_GLYPH_PS_DPAD_DOWN",
+      "set": "playstation",
+      "slug": "dpad_down",
+      "label": "D-Pad Down",
+      "col": 14,
+      "row": 1,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.166667,
+        "u1": 0.833333,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/dpad_down.svg"
+    },
+    {
+      "id": 33,
+      "enum": "TK_GLYPH_PS_DPAD_LEFT",
+      "set": "playstation",
+      "slug": "dpad_left",
+      "label": "D-Pad Left",
+      "col": 15,
+      "row": 1,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.166667,
+        "u1": 0.888889,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/dpad_left.svg"
+    },
+    {
+      "id": 34,
+      "enum": "TK_GLYPH_PS_DPAD_RIGHT",
+      "set": "playstation",
+      "slug": "dpad_right",
+      "label": "D-Pad Right",
+      "col": 16,
+      "row": 1,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.166667,
+        "u1": 0.944444,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/dpad_right.svg"
+    },
+    {
+      "id": 35,
+      "enum": "TK_GLYPH_PS_DPAD_ALL",
+      "set": "playstation",
+      "slug": "dpad_all",
+      "label": "D-Pad",
+      "col": 17,
+      "row": 1,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.166667,
+        "u1": 1.0,
+        "v1": 0.333333
+      },
+      "svg": "svg/playstation/dpad_all.svg"
+    },
+    {
+      "id": 36,
+      "enum": "TK_GLYPH_NIN_B",
+      "set": "nintendo",
+      "slug": "b",
+      "label": "B",
+      "col": 0,
+      "row": 2,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.333333,
+        "u1": 0.055556,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/b.svg"
+    },
+    {
+      "id": 37,
+      "enum": "TK_GLYPH_NIN_A",
+      "set": "nintendo",
+      "slug": "a",
+      "label": "A",
+      "col": 1,
+      "row": 2,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.333333,
+        "u1": 0.111111,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/a.svg"
+    },
+    {
+      "id": 38,
+      "enum": "TK_GLYPH_NIN_Y",
+      "set": "nintendo",
+      "slug": "y",
+      "label": "Y",
+      "col": 2,
+      "row": 2,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.333333,
+        "u1": 0.166667,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/y.svg"
+    },
+    {
+      "id": 39,
+      "enum": "TK_GLYPH_NIN_X",
+      "set": "nintendo",
+      "slug": "x",
+      "label": "X",
+      "col": 3,
+      "row": 2,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.333333,
+        "u1": 0.222222,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/x.svg"
+    },
+    {
+      "id": 40,
+      "enum": "TK_GLYPH_NIN_L",
+      "set": "nintendo",
+      "slug": "l",
+      "label": "L",
+      "col": 4,
+      "row": 2,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.333333,
+        "u1": 0.277778,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/l.svg"
+    },
+    {
+      "id": 41,
+      "enum": "TK_GLYPH_NIN_R",
+      "set": "nintendo",
+      "slug": "r",
+      "label": "R",
+      "col": 5,
+      "row": 2,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.333333,
+        "u1": 0.333333,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/r.svg"
+    },
+    {
+      "id": 42,
+      "enum": "TK_GLYPH_NIN_ZL",
+      "set": "nintendo",
+      "slug": "zl",
+      "label": "ZL",
+      "col": 6,
+      "row": 2,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.333333,
+        "u1": 0.388889,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/zl.svg"
+    },
+    {
+      "id": 43,
+      "enum": "TK_GLYPH_NIN_ZR",
+      "set": "nintendo",
+      "slug": "zr",
+      "label": "ZR",
+      "col": 7,
+      "row": 2,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.333333,
+        "u1": 0.444444,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/zr.svg"
+    },
+    {
+      "id": 44,
+      "enum": "TK_GLYPH_NIN_PLUS",
+      "set": "nintendo",
+      "slug": "plus",
+      "label": "+",
+      "col": 8,
+      "row": 2,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.333333,
+        "u1": 0.5,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/plus.svg"
+    },
+    {
+      "id": 45,
+      "enum": "TK_GLYPH_NIN_MINUS",
+      "set": "nintendo",
+      "slug": "minus",
+      "label": "-",
+      "col": 9,
+      "row": 2,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.333333,
+        "u1": 0.555556,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/minus.svg"
+    },
+    {
+      "id": 46,
+      "enum": "TK_GLYPH_NIN_LS",
+      "set": "nintendo",
+      "slug": "ls",
+      "label": "LS",
+      "col": 10,
+      "row": 2,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.333333,
+        "u1": 0.611111,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/ls.svg"
+    },
+    {
+      "id": 47,
+      "enum": "TK_GLYPH_NIN_RS",
+      "set": "nintendo",
+      "slug": "rs",
+      "label": "RS",
+      "col": 11,
+      "row": 2,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.333333,
+        "u1": 0.666667,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/rs.svg"
+    },
+    {
+      "id": 48,
+      "enum": "TK_GLYPH_NIN_L3_R3",
+      "set": "nintendo",
+      "slug": "ls_rs",
+      "label": "LS+RS",
+      "col": 12,
+      "row": 2,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.333333,
+        "u1": 0.722222,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/ls_rs.svg"
+    },
+    {
+      "id": 49,
+      "enum": "TK_GLYPH_NIN_DPAD_UP",
+      "set": "nintendo",
+      "slug": "dpad_up",
+      "label": "D-Pad Up",
+      "col": 13,
+      "row": 2,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.333333,
+        "u1": 0.777778,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/dpad_up.svg"
+    },
+    {
+      "id": 50,
+      "enum": "TK_GLYPH_NIN_DPAD_DOWN",
+      "set": "nintendo",
+      "slug": "dpad_down",
+      "label": "D-Pad Down",
+      "col": 14,
+      "row": 2,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.333333,
+        "u1": 0.833333,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/dpad_down.svg"
+    },
+    {
+      "id": 51,
+      "enum": "TK_GLYPH_NIN_DPAD_LEFT",
+      "set": "nintendo",
+      "slug": "dpad_left",
+      "label": "D-Pad Left",
+      "col": 15,
+      "row": 2,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.333333,
+        "u1": 0.888889,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/dpad_left.svg"
+    },
+    {
+      "id": 52,
+      "enum": "TK_GLYPH_NIN_DPAD_RIGHT",
+      "set": "nintendo",
+      "slug": "dpad_right",
+      "label": "D-Pad Right",
+      "col": 16,
+      "row": 2,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.333333,
+        "u1": 0.944444,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/dpad_right.svg"
+    },
+    {
+      "id": 53,
+      "enum": "TK_GLYPH_NIN_DPAD_ALL",
+      "set": "nintendo",
+      "slug": "dpad_all",
+      "label": "D-Pad",
+      "col": 17,
+      "row": 2,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.333333,
+        "u1": 1.0,
+        "v1": 0.5
+      },
+      "svg": "svg/nintendo/dpad_all.svg"
+    },
+    {
+      "id": 54,
+      "enum": "TK_GLYPH_HC_A",
+      "set": "high_contrast",
+      "slug": "a",
+      "label": "A",
+      "col": 0,
+      "row": 3,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.5,
+        "u1": 0.055556,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/a.svg"
+    },
+    {
+      "id": 55,
+      "enum": "TK_GLYPH_HC_B",
+      "set": "high_contrast",
+      "slug": "b",
+      "label": "B",
+      "col": 1,
+      "row": 3,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.5,
+        "u1": 0.111111,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/b.svg"
+    },
+    {
+      "id": 56,
+      "enum": "TK_GLYPH_HC_X",
+      "set": "high_contrast",
+      "slug": "x",
+      "label": "X",
+      "col": 2,
+      "row": 3,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.5,
+        "u1": 0.166667,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/x.svg"
+    },
+    {
+      "id": 57,
+      "enum": "TK_GLYPH_HC_Y",
+      "set": "high_contrast",
+      "slug": "y",
+      "label": "Y",
+      "col": 3,
+      "row": 3,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.5,
+        "u1": 0.222222,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/y.svg"
+    },
+    {
+      "id": 58,
+      "enum": "TK_GLYPH_HC_LB",
+      "set": "high_contrast",
+      "slug": "lb",
+      "label": "LB",
+      "col": 4,
+      "row": 3,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.5,
+        "u1": 0.277778,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/lb.svg"
+    },
+    {
+      "id": 59,
+      "enum": "TK_GLYPH_HC_RB",
+      "set": "high_contrast",
+      "slug": "rb",
+      "label": "RB",
+      "col": 5,
+      "row": 3,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.5,
+        "u1": 0.333333,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/rb.svg"
+    },
+    {
+      "id": 60,
+      "enum": "TK_GLYPH_HC_LT",
+      "set": "high_contrast",
+      "slug": "lt",
+      "label": "LT",
+      "col": 6,
+      "row": 3,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.5,
+        "u1": 0.388889,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/lt.svg"
+    },
+    {
+      "id": 61,
+      "enum": "TK_GLYPH_HC_RT",
+      "set": "high_contrast",
+      "slug": "rt",
+      "label": "RT",
+      "col": 7,
+      "row": 3,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.5,
+        "u1": 0.444444,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/rt.svg"
+    },
+    {
+      "id": 62,
+      "enum": "TK_GLYPH_HC_MENU",
+      "set": "high_contrast",
+      "slug": "menu",
+      "label": "Menu",
+      "col": 8,
+      "row": 3,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.5,
+        "u1": 0.5,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/menu.svg"
+    },
+    {
+      "id": 63,
+      "enum": "TK_GLYPH_HC_VIEW",
+      "set": "high_contrast",
+      "slug": "view",
+      "label": "View",
+      "col": 9,
+      "row": 3,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.5,
+        "u1": 0.555556,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/view.svg"
+    },
+    {
+      "id": 64,
+      "enum": "TK_GLYPH_HC_LS",
+      "set": "high_contrast",
+      "slug": "ls",
+      "label": "LS",
+      "col": 10,
+      "row": 3,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.5,
+        "u1": 0.611111,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/ls.svg"
+    },
+    {
+      "id": 65,
+      "enum": "TK_GLYPH_HC_RS",
+      "set": "high_contrast",
+      "slug": "rs",
+      "label": "RS",
+      "col": 11,
+      "row": 3,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.5,
+        "u1": 0.666667,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/rs.svg"
+    },
+    {
+      "id": 66,
+      "enum": "TK_GLYPH_HC_L3_R3",
+      "set": "high_contrast",
+      "slug": "l3_r3",
+      "label": "LS+RS",
+      "col": 12,
+      "row": 3,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.5,
+        "u1": 0.722222,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/l3_r3.svg"
+    },
+    {
+      "id": 67,
+      "enum": "TK_GLYPH_HC_DPAD_UP",
+      "set": "high_contrast",
+      "slug": "dpad_up",
+      "label": "D-Pad Up",
+      "col": 13,
+      "row": 3,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.5,
+        "u1": 0.777778,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/dpad_up.svg"
+    },
+    {
+      "id": 68,
+      "enum": "TK_GLYPH_HC_DPAD_DOWN",
+      "set": "high_contrast",
+      "slug": "dpad_down",
+      "label": "D-Pad Down",
+      "col": 14,
+      "row": 3,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.5,
+        "u1": 0.833333,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/dpad_down.svg"
+    },
+    {
+      "id": 69,
+      "enum": "TK_GLYPH_HC_DPAD_LEFT",
+      "set": "high_contrast",
+      "slug": "dpad_left",
+      "label": "D-Pad Left",
+      "col": 15,
+      "row": 3,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.5,
+        "u1": 0.888889,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/dpad_left.svg"
+    },
+    {
+      "id": 70,
+      "enum": "TK_GLYPH_HC_DPAD_RIGHT",
+      "set": "high_contrast",
+      "slug": "dpad_right",
+      "label": "D-Pad Right",
+      "col": 16,
+      "row": 3,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.5,
+        "u1": 0.944444,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/dpad_right.svg"
+    },
+    {
+      "id": 71,
+      "enum": "TK_GLYPH_HC_DPAD_ALL",
+      "set": "high_contrast",
+      "slug": "dpad_all",
+      "label": "D-Pad",
+      "col": 17,
+      "row": 3,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.5,
+        "u1": 1.0,
+        "v1": 0.666667
+      },
+      "svg": "svg/high_contrast/dpad_all.svg"
+    },
+    {
+      "id": 72,
+      "enum": "TK_GLYPH_KEY_ENTER",
+      "set": "keyboard",
+      "slug": "enter",
+      "label": "Enter",
+      "col": 0,
+      "row": 4,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.666667,
+        "u1": 0.055556,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/enter.svg"
+    },
+    {
+      "id": 73,
+      "enum": "TK_GLYPH_KEY_ESC",
+      "set": "keyboard",
+      "slug": "esc",
+      "label": "Esc",
+      "col": 1,
+      "row": 4,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.666667,
+        "u1": 0.111111,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/esc.svg"
+    },
+    {
+      "id": 74,
+      "enum": "TK_GLYPH_KEY_F1",
+      "set": "keyboard",
+      "slug": "f1",
+      "label": "F1",
+      "col": 2,
+      "row": 4,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.666667,
+        "u1": 0.166667,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/f1.svg"
+    },
+    {
+      "id": 75,
+      "enum": "TK_GLYPH_KEY_SPACE",
+      "set": "keyboard",
+      "slug": "space",
+      "label": "Space",
+      "col": 3,
+      "row": 4,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.666667,
+        "u1": 0.222222,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/space.svg"
+    },
+    {
+      "id": 76,
+      "enum": "TK_GLYPH_KEY_TAB",
+      "set": "keyboard",
+      "slug": "tab",
+      "label": "Tab",
+      "col": 4,
+      "row": 4,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.666667,
+        "u1": 0.277778,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/tab.svg"
+    },
+    {
+      "id": 77,
+      "enum": "TK_GLYPH_KEY_SHIFT",
+      "set": "keyboard",
+      "slug": "shift",
+      "label": "Shift",
+      "col": 5,
+      "row": 4,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.666667,
+        "u1": 0.333333,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/shift.svg"
+    },
+    {
+      "id": 78,
+      "enum": "TK_GLYPH_KEY_UP",
+      "set": "keyboard",
+      "slug": "up",
+      "label": "Up",
+      "col": 6,
+      "row": 4,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.666667,
+        "u1": 0.388889,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/up.svg"
+    },
+    {
+      "id": 79,
+      "enum": "TK_GLYPH_KEY_DOWN",
+      "set": "keyboard",
+      "slug": "down",
+      "label": "Down",
+      "col": 7,
+      "row": 4,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.666667,
+        "u1": 0.444444,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/down.svg"
+    },
+    {
+      "id": 80,
+      "enum": "TK_GLYPH_KEY_LEFT",
+      "set": "keyboard",
+      "slug": "left",
+      "label": "Left",
+      "col": 8,
+      "row": 4,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.666667,
+        "u1": 0.5,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/left.svg"
+    },
+    {
+      "id": 81,
+      "enum": "TK_GLYPH_KEY_RIGHT",
+      "set": "keyboard",
+      "slug": "right",
+      "label": "Right",
+      "col": 9,
+      "row": 4,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.666667,
+        "u1": 0.555556,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/right.svg"
+    },
+    {
+      "id": 82,
+      "enum": "TK_GLYPH_KEY_ARROWS_ALL",
+      "set": "keyboard",
+      "slug": "arrows_all",
+      "label": "Arrows",
+      "col": 10,
+      "row": 4,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.666667,
+        "u1": 0.611111,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/arrows_all.svg"
+    },
+    {
+      "id": 83,
+      "enum": "TK_GLYPH_KEY_W",
+      "set": "keyboard",
+      "slug": "w",
+      "label": "W",
+      "col": 11,
+      "row": 4,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.666667,
+        "u1": 0.666667,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/w.svg"
+    },
+    {
+      "id": 84,
+      "enum": "TK_GLYPH_KEY_A",
+      "set": "keyboard",
+      "slug": "a",
+      "label": "A",
+      "col": 12,
+      "row": 4,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.666667,
+        "u1": 0.722222,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/a.svg"
+    },
+    {
+      "id": 85,
+      "enum": "TK_GLYPH_KEY_S",
+      "set": "keyboard",
+      "slug": "s",
+      "label": "S",
+      "col": 13,
+      "row": 4,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.666667,
+        "u1": 0.777778,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/s.svg"
+    },
+    {
+      "id": 86,
+      "enum": "TK_GLYPH_KEY_D",
+      "set": "keyboard",
+      "slug": "d",
+      "label": "D",
+      "col": 14,
+      "row": 4,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.666667,
+        "u1": 0.833333,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/d.svg"
+    },
+    {
+      "id": 87,
+      "enum": "TK_GLYPH_KEY_Z",
+      "set": "keyboard",
+      "slug": "z",
+      "label": "Z",
+      "col": 15,
+      "row": 4,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.666667,
+        "u1": 0.888889,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/z.svg"
+    },
+    {
+      "id": 88,
+      "enum": "TK_GLYPH_KEY_X",
+      "set": "keyboard",
+      "slug": "x",
+      "label": "X",
+      "col": 16,
+      "row": 4,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.666667,
+        "u1": 0.944444,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/x.svg"
+    },
+    {
+      "id": 89,
+      "enum": "TK_GLYPH_KEY_C",
+      "set": "keyboard",
+      "slug": "c",
+      "label": "C",
+      "col": 17,
+      "row": 4,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.666667,
+        "u1": 1.0,
+        "v1": 0.833333
+      },
+      "svg": "svg/keyboard/c.svg"
+    },
+    {
+      "id": 90,
+      "enum": "TK_GLYPH_KEY_V",
+      "set": "keyboard",
+      "slug": "v",
+      "label": "V",
+      "col": 0,
+      "row": 5,
+      "uv": {
+        "u0": 0.0,
+        "v0": 0.833333,
+        "u1": 0.055556,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/v.svg"
+    },
+    {
+      "id": 91,
+      "enum": "TK_GLYPH_KEY_J",
+      "set": "keyboard",
+      "slug": "j",
+      "label": "J",
+      "col": 1,
+      "row": 5,
+      "uv": {
+        "u0": 0.055556,
+        "v0": 0.833333,
+        "u1": 0.111111,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/j.svg"
+    },
+    {
+      "id": 92,
+      "enum": "TK_GLYPH_KEY_K",
+      "set": "keyboard",
+      "slug": "k",
+      "label": "K",
+      "col": 2,
+      "row": 5,
+      "uv": {
+        "u0": 0.111111,
+        "v0": 0.833333,
+        "u1": 0.166667,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/k.svg"
+    },
+    {
+      "id": 93,
+      "enum": "TK_GLYPH_KEY_L",
+      "set": "keyboard",
+      "slug": "l",
+      "label": "L",
+      "col": 3,
+      "row": 5,
+      "uv": {
+        "u0": 0.166667,
+        "v0": 0.833333,
+        "u1": 0.222222,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/l.svg"
+    },
+    {
+      "id": 94,
+      "enum": "TK_GLYPH_KEY_I",
+      "set": "keyboard",
+      "slug": "i",
+      "label": "I",
+      "col": 4,
+      "row": 5,
+      "uv": {
+        "u0": 0.222222,
+        "v0": 0.833333,
+        "u1": 0.277778,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/i.svg"
+    },
+    {
+      "id": 95,
+      "enum": "TK_GLYPH_KEY_Q",
+      "set": "keyboard",
+      "slug": "q",
+      "label": "Q",
+      "col": 5,
+      "row": 5,
+      "uv": {
+        "u0": 0.277778,
+        "v0": 0.833333,
+        "u1": 0.333333,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/q.svg"
+    },
+    {
+      "id": 96,
+      "enum": "TK_GLYPH_KEY_E",
+      "set": "keyboard",
+      "slug": "e",
+      "label": "E",
+      "col": 6,
+      "row": 5,
+      "uv": {
+        "u0": 0.333333,
+        "v0": 0.833333,
+        "u1": 0.388889,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/e.svg"
+    },
+    {
+      "id": 97,
+      "enum": "TK_GLYPH_KEY_U",
+      "set": "keyboard",
+      "slug": "u",
+      "label": "U",
+      "col": 7,
+      "row": 5,
+      "uv": {
+        "u0": 0.388889,
+        "v0": 0.833333,
+        "u1": 0.444444,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/u.svg"
+    },
+    {
+      "id": 98,
+      "enum": "TK_GLYPH_KEY_O",
+      "set": "keyboard",
+      "slug": "o",
+      "label": "O",
+      "col": 8,
+      "row": 5,
+      "uv": {
+        "u0": 0.444444,
+        "v0": 0.833333,
+        "u1": 0.5,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/o.svg"
+    },
+    {
+      "id": 99,
+      "enum": "TK_GLYPH_KEY_R",
+      "set": "keyboard",
+      "slug": "r",
+      "label": "R",
+      "col": 9,
+      "row": 5,
+      "uv": {
+        "u0": 0.5,
+        "v0": 0.833333,
+        "u1": 0.555556,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/r.svg"
+    },
+    {
+      "id": 100,
+      "enum": "TK_GLYPH_KEY_T",
+      "set": "keyboard",
+      "slug": "t",
+      "label": "T",
+      "col": 10,
+      "row": 5,
+      "uv": {
+        "u0": 0.555556,
+        "v0": 0.833333,
+        "u1": 0.611111,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/t.svg"
+    },
+    {
+      "id": 101,
+      "enum": "TK_GLYPH_KEY_Y",
+      "set": "keyboard",
+      "slug": "y",
+      "label": "Y",
+      "col": 11,
+      "row": 5,
+      "uv": {
+        "u0": 0.611111,
+        "v0": 0.833333,
+        "u1": 0.666667,
+        "v1": 1.0
+      },
+      "svg": "svg/keyboard/y.svg"
+    },
+    {
+      "id": 102,
+      "enum": "TK_GLYPH_COMBINE_PLUS",
+      "set": "combiners",
+      "slug": "plus",
+      "label": "+",
+      "col": 12,
+      "row": 5,
+      "uv": {
+        "u0": 0.666667,
+        "v0": 0.833333,
+        "u1": 0.722222,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/plus.svg"
+    },
+    {
+      "id": 103,
+      "enum": "TK_GLYPH_COMBINE_ARROW",
+      "set": "combiners",
+      "slug": "arrow",
+      "label": "->",
+      "col": 13,
+      "row": 5,
+      "uv": {
+        "u0": 0.722222,
+        "v0": 0.833333,
+        "u1": 0.777778,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/arrow.svg"
+    },
+    {
+      "id": 104,
+      "enum": "TK_GLYPH_COMBINE_SLASH",
+      "set": "combiners",
+      "slug": "slash",
+      "label": "/",
+      "col": 14,
+      "row": 5,
+      "uv": {
+        "u0": 0.777778,
+        "v0": 0.833333,
+        "u1": 0.833333,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/slash.svg"
+    },
+    {
+      "id": 105,
+      "enum": "TK_GLYPH_HC_COMBINE_PLUS",
+      "set": "combiners",
+      "slug": "hc_plus",
+      "label": "+",
+      "col": 15,
+      "row": 5,
+      "uv": {
+        "u0": 0.833333,
+        "v0": 0.833333,
+        "u1": 0.888889,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/hc_plus.svg"
+    },
+    {
+      "id": 106,
+      "enum": "TK_GLYPH_HC_COMBINE_ARROW",
+      "set": "combiners",
+      "slug": "hc_arrow",
+      "label": "->",
+      "col": 16,
+      "row": 5,
+      "uv": {
+        "u0": 0.888889,
+        "v0": 0.833333,
+        "u1": 0.944444,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/hc_arrow.svg"
+    },
+    {
+      "id": 107,
+      "enum": "TK_GLYPH_HC_COMBINE_SLASH",
+      "set": "combiners",
+      "slug": "hc_slash",
+      "label": "/",
+      "col": 17,
+      "row": 5,
+      "uv": {
+        "u0": 0.944444,
+        "v0": 0.833333,
+        "u1": 1.0,
+        "v1": 1.0
+      },
+      "svg": "svg/combiners/hc_slash.svg"
+    }
+  ]
+}

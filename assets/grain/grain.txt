@@ -1,0 +1,14 @@
+stone 0.5
+plaster 0.55
+concrete 0.6
+asphalt 0.45
+steel 0.4
+rust 0.45
+glaze 0.2
+canvas 0.1
+brick 0.3
+marble 0.5
+skin 0.07
+leather 0.11
+cotton 0.035
+meat 0.12

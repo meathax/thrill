@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "practice",
+  "stage_id": 15,
+  "disc_path": "PSXDATA/ARENAS/PRACTICE.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/PRACTICE.DTA",
+  "display_name": "Practice Reference Arena",
+  "pilot_rank": 0,
+  "status": "authored_neutral_reference",
+  "practice_overlay": {
+    "disc_path": "PSXDATA/PRACTICE.BIN",
+    "lba": 318,
+    "file_bytes": 13800,
+    "load_base": "0x800EEC90",
+    "end_exclusive": "0x800F2278",
+    "file_sha256": "229237f56a80e775c34e6a0b428726e90766b5b50a04443a0ecbcd08bfed3446",
+    "init_entry": "0x800EF634"
+  },
+  "art_direction_summary": "Neutral calibrated reference lighting for foot contact shadows, meter legibility, and hit-timing tests; preserves original visibility and all Practice overlays.",
+  "exposure": {
+    "locked": true,
+    "ev100": 0.0,
+    "min_ev": -0.5,
+    "max_ev": 0.5,
+    "reference_irradiance": 1.0,
+    "bloom_threshold": 1.80,
+    "bloom_intensity": 0.04,
+    "bloom_clamp_max": 0.15,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 500.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.0, 0.0],
+    "gamma": [1.0, 1.0, 1.0],
+    "gain": [1.0, 1.0, 1.0],
+    "saturation": 1.0,
+    "contrast": 1.0,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-12.0, -1.0, -12.0],
+    "cell_size": [3.0, 2.0, 3.0],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.40,
+    "wall_leak_bias": 0.18,
+    "pt_color_target_rgb": [0.32, 0.32, 0.32],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "practice_neutral_overhead_key_01",
+      "type": "area_rect",
+      "transform": {
+        "position": [0.0, 6.0, 1.5],
+        "direction": [0.0, -0.97, -0.24],
+        "up": [0.0, 0.24, -0.97]
+      },
+      "bone_attachment": "",
+      "extent": [2.2, 2.2],
+      "color_rgb": [0.95, 0.95, 0.95],
+      "intensity": 2.0,
+      "falloff_radius": 18.0,
+      "falloff_exponent": 1.6,
+      "inner_cone_deg": 50.0,
+      "outer_cone_deg": 82.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.012,
+      "shadow_bias_slope": 1.20,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 1101
+      }
+    },
+    {
+      "id": "practice_neutral_fill_02",
+      "type": "directional",
+      "transform": {
+        "position": [-4.0, 4.0, 4.0],
+        "direction": [0.58, -0.58, -0.58],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [1.8, 1.8],
+      "color_rgb": [0.80, 0.80, 0.82],
+      "intensity": 0.65,
+      "falloff_radius": 24.0,
+      "falloff_exponent": 1.0,
+      "inner_cone_deg": 60.0,
+      "outer_cone_deg": 90.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": false,
+      "shadow_priority": 0,
+      "shadow_resolution": 0,
+      "shadow_bias_normal": 0.0,
+      "shadow_bias_slope": 0.0,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 1102
+      }
+    }
+  ],
+  "fog_volumes": [],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.03,
+    "min_floor_roughness": 0.35,
+    "max_bloom_luma": 0.15,
+    "max_ambient_lift": 0.05,
+    "min_hud_contrast_ratio": 5.0,
+    "preserve_baked_darks_threshold": 0.07,
+    "rules": [
+      "Maintain neutral colour balance and crisp foot contact shadows for regression verification.",
+      "Preserve all Practice prompts, move-list overlays, and overlay reset transitions."
+    ]
+  }
+}

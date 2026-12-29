@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - J</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <rect x="10" y="16" width="108" height="100" rx="12" fill="#322d30" stroke="#0b090b" stroke-width="5"/>
+  <rect x="19" y="19" width="90" height="78" rx="9" fill="#1c1a20" stroke="#988a7e" stroke-width="3.2"/>
+  <path d="M58.78 36.48L77.93 36.48 M73.57 36.48L73.57 65.20 M73.57 65.20L72.79 70.42 M72.79 70.42L70.55 74.96 M70.55 74.96L67.13 78.25 M67.13 78.25L62.98 79.87 M62.98 79.87L58.62 79.61 M58.62 79.61L54.62 77.51 M54.62 77.51L51.48 73.82 M51.48 73.82L49.62 69.03" fill="none" stroke="#0b090b" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M58.78 36.48L77.93 36.48 M73.57 36.48L73.57 65.20 M73.57 65.20L72.79 70.42 M72.79 70.42L70.55 74.96 M70.55 74.96L67.13 78.25 M67.13 78.25L62.98 79.87 M62.98 79.87L58.62 79.61 M58.62 79.61L54.62 77.51 M54.62 77.51L51.48 73.82 M51.48 73.82L49.62 69.03" fill="none" stroke="url(#chalk)" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

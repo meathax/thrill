@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "slaughterhouse_of_flesh",
+  "stage_id": 4,
+  "disc_path": "PSXDATA/ARENAS/MEAT.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/MEAT.DTA",
+  "display_name": "Slaughterhouse of Flesh",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Bright industrial perimeter work-lamps contrasting against a cool damp floor; protect top HUD meter contrast and clamp clipped edge glare.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.15,
+    "min_ev": -0.9,
+    "max_ev": 0.5,
+    "reference_irradiance": 1.10,
+    "bloom_threshold": 1.60,
+    "bloom_intensity": 0.08,
+    "bloom_clamp_max": 0.24,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 560.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.0, 0.002],
+    "gamma": [1.0, 1.0, 1.01],
+    "gain": [1.0, 1.0, 1.02],
+    "saturation": 0.94,
+    "contrast": 1.07,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-12.0, -1.0, -12.0],
+    "cell_size": [3.0, 2.0, 3.0],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.40,
+    "wall_leak_bias": 0.20,
+    "pt_color_target_rgb": [0.28, 0.30, 0.34],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "slaughter_perimeter_north_01",
+      "type": "area_strip",
+      "transform": {
+        "position": [0.0, 4.9, -5.2],
+        "direction": [0.0, -0.78, 0.62],
+        "up": [0.0, 0.62, 0.78]
+      },
+      "bone_attachment": "",
+      "extent": [5.2, 0.6],
+      "color_rgb": [0.92, 0.88, 0.80],
+      "intensity": 2.30,
+      "falloff_radius": 14.5,
+      "falloff_exponent": 1.9,
+      "inner_cone_deg": 45.0,
+      "outer_cone_deg": 78.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.014,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 801
+      }
+    },
+    {
+      "id": "slaughter_perimeter_side_02",
+      "type": "spot",
+      "transform": {
+        "position": [5.5, 4.4, 1.5],
+        "direction": [-0.74, -0.62, -0.26],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.75, 0.75],
+      "color_rgb": [0.88, 0.85, 0.78],
+      "intensity": 1.45,
+      "falloff_radius": 13.0,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 38.0,
+      "outer_cone_deg": 68.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.016,
+      "shadow_bias_slope": 1.35,
+      "alpha_aware_caster": true,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 802
+      }
+    },
+    {
+      "id": "slaughter_cool_floor_bounce_03",
+      "type": "area_rect",
+      "transform": {
+        "position": [0.0, 0.2, 0.0],
+        "direction": [0.0, 1.0, 0.0],
+        "up": [0.0, 0.0, -1.0]
+      },
+      "bone_attachment": "",
+      "extent": [6.0, 6.0],
+      "color_rgb": [0.46, 0.56, 0.66],
+      "intensity": 0.48,
+      "falloff_radius": 9.0,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 60.0,
+      "outer_cone_deg": 90.0,
+      "affected_layers": ["fighters", "props"],
+      "casts_shadows": false,
+      "shadow_priority": 0,
+      "shadow_resolution": 0,
+      "shadow_bias_normal": 0.0,
+      "shadow_bias_slope": 0.0,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 803
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "slaughter_cold_vapor_01",
+      "bounds_min": [-5.5, -0.2, -5.5],
+      "bounds_max": [5.5, 1.3, 5.5],
+      "density": 0.030,
+      "scattering_rgb": [0.48, 0.52, 0.58],
+      "extinction": 0.042,
+      "anisotropy_g": 0.30,
+      "height_falloff": 1.5,
+      "source_emitter_id": "slaughter_perimeter_north_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.06,
+    "min_floor_roughness": 0.26,
+    "max_bloom_luma": 0.24,
+    "max_ambient_lift": 0.06,
+    "min_hud_contrast_ratio": 5.0,
+    "preserve_baked_darks_threshold": 0.07,
+    "rules": [
+      "Protect four-player HUD meter contrast against bright perimeter lamps.",
+      "Clamp specular edge glare along perimeter walls and meat hooks."
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+# Patches are applied byte for byte: no line ending may change in them.
+*.patch -text
+# The package audit compares these with a pinned SHA-256: they keep their line endings too.
+assets/branding/ThrillKill.svg -text
+assets/prompts/tk_prompts_manifest.json -text

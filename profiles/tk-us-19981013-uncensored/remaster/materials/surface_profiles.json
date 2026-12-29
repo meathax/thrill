@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "pack_type": "material_surface_profiles",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "fallback_policy": "restore_exact_original_texture_and_palette",
+  "profiles": [
+    {
+      "id": "iron",
+      "display_name": "Worn Cast Iron & Cage Steel",
+      "roughness_base": 0.44,
+      "roughness_min": 0.30,
+      "roughness_max": 0.72,
+      "metallic": 0.88,
+      "specular_f0": 0.56,
+      "specular_f0_rgb": [0.56, 0.54, 0.52],
+      "normal_relief_scale": 0.85,
+      "protect_painted_detail": false,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": true,
+        "max_height_units": 0.014,
+        "min_height_units": -0.010,
+        "fade_start_distance": 3.0,
+        "fade_end_distance": 8.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.18,
+        "max_ratio": 1.85,
+        "baked_highlight_suppress_luma": 0.72,
+        "baked_dark_protect_luma": 0.08,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.14,
+        "wet_darken_factor": 0.82,
+        "absorption_rgb": [0.85, 0.85, 0.85],
+        "clearcoat_weight": 0.35
+      }
+    },
+    {
+      "id": "matte_fabric",
+      "display_name": "Matte Costume Fabric & Coats",
+      "roughness_base": 0.88,
+      "roughness_min": 0.74,
+      "roughness_max": 0.98,
+      "metallic": 0.0,
+      "specular_f0": 0.028,
+      "specular_f0_rgb": [0.028, 0.028, 0.028],
+      "normal_relief_scale": 0.08,
+      "protect_painted_detail": true,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.0,
+        "min_height_units": 0.0,
+        "fade_start_distance": 0.0,
+        "fade_end_distance": 0.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.25,
+        "max_ratio": 1.48,
+        "baked_highlight_suppress_luma": 0.68,
+        "baked_dark_protect_luma": 0.07,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.42,
+        "wet_darken_factor": 0.56,
+        "absorption_rgb": [0.58, 0.12, 0.10],
+        "clearcoat_weight": 0.10
+      }
+    },
+    {
+      "id": "skin",
+      "display_name": "Fighter Skin & Painted Faces",
+      "roughness_base": 0.62,
+      "roughness_min": 0.48,
+      "roughness_max": 0.78,
+      "metallic": 0.0,
+      "specular_f0": 0.032,
+      "specular_f0_rgb": [0.032, 0.032, 0.032],
+      "normal_relief_scale": 0.0,
+      "protect_painted_detail": true,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.0,
+        "min_height_units": 0.0,
+        "fade_start_distance": 0.0,
+        "fade_end_distance": 0.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.30,
+        "max_ratio": 1.42,
+        "baked_highlight_suppress_luma": 0.66,
+        "baked_dark_protect_luma": 0.09,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.18,
+        "wet_darken_factor": 0.74,
+        "absorption_rgb": [0.64, 0.14, 0.12],
+        "clearcoat_weight": 0.45
+      }
+    },
+    {
+      "id": "wet_stone",
+      "display_name": "Damp Sewer Masonry & Rough Stone",
+      "roughness_base": 0.54,
+      "roughness_min": 0.28,
+      "roughness_max": 0.86,
+      "metallic": 0.0,
+      "specular_f0": 0.042,
+      "specular_f0_rgb": [0.042, 0.042, 0.042],
+      "normal_relief_scale": 1.05,
+      "protect_painted_detail": false,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": true,
+        "max_height_units": 0.028,
+        "min_height_units": -0.024,
+        "fade_start_distance": 3.5,
+        "fade_end_distance": 9.5,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.14,
+        "max_ratio": 1.75,
+        "baked_highlight_suppress_luma": 0.74,
+        "baked_dark_protect_luma": 0.06,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.24,
+        "wet_darken_factor": 0.62,
+        "absorption_rgb": [0.70, 0.72, 0.70],
+        "clearcoat_weight": 0.30
+      }
+    },
+    {
+      "id": "glazed_tile",
+      "display_name": "Grimy Glazed Ceramic Tile",
+      "roughness_base": 0.36,
+      "roughness_min": 0.22,
+      "roughness_max": 0.68,
+      "metallic": 0.0,
+      "specular_f0": 0.046,
+      "specular_f0_rgb": [0.046, 0.046, 0.046],
+      "normal_relief_scale": 0.90,
+      "protect_painted_detail": false,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": true,
+        "max_height_units": 0.012,
+        "min_height_units": -0.018,
+        "fade_start_distance": 2.8,
+        "fade_end_distance": 7.5,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.16,
+        "max_ratio": 1.65,
+        "baked_highlight_suppress_luma": 0.70,
+        "baked_dark_protect_luma": 0.07,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.16,
+        "wet_darken_factor": 0.72,
+        "absorption_rgb": [0.76, 0.78, 0.74],
+        "clearcoat_weight": 0.50
+      }
+    },
+    {
+      "id": "leather",
+      "display_name": "Worn Harness Leather & Boots",
+      "roughness_base": 0.52,
+      "roughness_min": 0.34,
+      "roughness_max": 0.74,
+      "metallic": 0.0,
+      "specular_f0": 0.040,
+      "specular_f0_rgb": [0.040, 0.040, 0.040],
+      "normal_relief_scale": 0.18,
+      "protect_painted_detail": true,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.0,
+        "min_height_units": 0.0,
+        "fade_start_distance": 0.0,
+        "fade_end_distance": 0.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.22,
+        "max_ratio": 1.55,
+        "baked_highlight_suppress_luma": 0.68,
+        "baked_dark_protect_luma": 0.06,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.18,
+        "wet_darken_factor": 0.68,
+        "absorption_rgb": [0.68, 0.20, 0.18],
+        "clearcoat_weight": 0.42
+      }
+    },
+    {
+      "id": "chain",
+      "display_name": "Tormentor Chain & Alpha-Cutout Grate Links",
+      "roughness_base": 0.38,
+      "roughness_min": 0.26,
+      "roughness_max": 0.62,
+      "metallic": 0.92,
+      "specular_f0": 0.58,
+      "specular_f0_rgb": [0.58, 0.56, 0.55],
+      "normal_relief_scale": 0.75,
+      "protect_painted_detail": false,
+      "alpha_cutout_aware": true,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.0,
+        "min_height_units": 0.0,
+        "fade_start_distance": 0.0,
+        "fade_end_distance": 0.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.20,
+        "max_ratio": 1.90,
+        "baked_highlight_suppress_luma": 0.75,
+        "baked_dark_protect_luma": 0.08,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.14,
+        "wet_darken_factor": 0.80,
+        "absorption_rgb": [0.82, 0.80, 0.80],
+        "clearcoat_weight": 0.40
+      }
+    },
+    {
+      "id": "dried_stain",
+      "display_name": "Existing Costume & Floor Dried Stains",
+      "roughness_base": 0.76,
+      "roughness_min": 0.62,
+      "roughness_max": 0.90,
+      "metallic": 0.0,
+      "specular_f0": 0.034,
+      "specular_f0_rgb": [0.034, 0.034, 0.034],
+      "normal_relief_scale": 0.12,
+      "protect_painted_detail": true,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.0,
+        "min_height_units": 0.0,
+        "fade_start_distance": 0.0,
+        "fade_end_distance": 0.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.24,
+        "max_ratio": 1.45,
+        "baked_highlight_suppress_luma": 0.65,
+        "baked_dark_protect_luma": 0.05,
+        "albedo_recovery_mode": "calibrated_ratio"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.36,
+        "wet_darken_factor": 0.68,
+        "absorption_rgb": [0.42, 0.06, 0.06],
+        "clearcoat_weight": 0.12
+      }
+    },
+    {
+      "id": "fresh_blood",
+      "display_name": "Fresh Oxblood Impact Fluid & Wet Pools",
+      "roughness_base": 0.10,
+      "roughness_min": 0.05,
+      "roughness_max": 0.26,
+      "metallic": 0.0,
+      "specular_f0": 0.048,
+      "specular_f0_rgb": [0.048, 0.048, 0.048],
+      "normal_relief_scale": 0.35,
+      "protect_painted_detail": false,
+      "alpha_cutout_aware": false,
+      "displacement": {
+        "enabled": false,
+        "max_height_units": 0.004,
+        "min_height_units": 0.0,
+        "fade_start_distance": 1.5,
+        "fade_end_distance": 4.0,
+        "fade_zero_at_joints_and_edges": true
+      },
+      "irradiance_ratio_bounds": {
+        "min_ratio": 0.15,
+        "max_ratio": 1.80,
+        "baked_highlight_suppress_luma": 0.82,
+        "baked_dark_protect_luma": 0.03,
+        "albedo_recovery_mode": "recovered_pbr"
+      },
+      "wetness_response": {
+        "wet_roughness_floor": 0.05,
+        "wet_darken_factor": 0.45,
+        "absorption_rgb": [0.38, 0.025, 0.025],
+        "clearcoat_weight": 0.92
+      }
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+/*
+ * src/render/shaders/tk_rt_reflections.comp
+ *
+ * Thrill Kill Remaster M7 — Selective Hardware Ray-Query Rough Reflections
+ *
+ * Implements:
+ *   1. Wetness-modulated effective roughness (fresh blood, wet/glazed Sewer tiles,
+ *      brushed iron grates) with roughness-cutoff early-out that skips RT rays on
+ *      broad matte stone/fabric surfaces and falls back to the local reflection probe.
+ *   2. GGX VNDF rough specular sampling + precision geometric-normal ray origin offset.
+ *   3. Bounded reflection trace distance with smooth fade into local reflection probe.
+ *   4. Alpha-cutout candidate confirmation via rayQueryProceedEXT so reflected Sewer
+ *      grates show accurate see-through gaps at grazing angles.
+ *   5. Ray-cone mip selection from primary spread, roughness spread, hit distance, and
+ *      triangle UV/world texel density.
+ *   6. Off-screen actor reflection support (visible off-camera instances stay in TLAS)
+ *      and instant temporal history reset on hard cuts or disappearing limbs.
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float PI         = 3.14159265358979323846;
+const float TWO_PI     = 6.28318530717958647692;
+const uint  INVALID_ID = 0xFFFFFFFFu;
+
+const uint INST_FLAG_MOVING      = 1u << 0u;
+const uint MAT_FLAG_CUTOUT       = 1u << 0u;
+const uint PC_FLAG_RESET_HISTORY = 1u << 0u;
+const uint PC_FLAG_FORCE_RAW     = 1u << 1u;
+
+const uint RAY_MASK_REFLECTION   = 0x04u;
+
+struct RtInstanceDesc {
+    uvec4 ids;     /* x = instanceIdLo, y = instanceIdHi, z = firstGeomRange, w = flags */
+    uvec4 offsets; /* x = vertexBase, y = indexBase, z = defaultMaterialId, w = reserved */
+};
+
+struct RtGeomRangeDesc {
+    uvec4 data; /* x = firstIndex, y = materialId, z = alphaMode, w = reserved */
+};
+
+struct RtVertex {
+    vec4 posU;    /* xyz = local pos, w = uv.x */
+    vec4 normalV; /* xyz = local normal, w = uv.y */
+};
+
+struct RtMaterial {
+    vec4  baseColorRoughness; /* rgb = linear baseColor, a = roughness */
+    vec4  emissionMetallic;   /* rgb = emission, a = metallic */
+    vec4  wetnessCutoff;      /* x = wetness, y = alphaCutoff, z = reserved, w = reserved */
+    uvec4 texAndFlags;        /* x = textureIndex, y = flags, z = imageVersionLo, w = paletteVersionLo */
+};
+
+struct RtAreaLight {
+    vec4  posRadius;
+    vec4  dirMaxDist;
+    vec4  colorIntensity;
+    uvec4 kindMask;
+};
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uTlas;
+
+layout(std430, set = 0, binding = 1) readonly buffer InstanceBuffer {
+    RtInstanceDesc gInstances[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer GeomRangeBuffer {
+    RtGeomRangeDesc gGeomRanges[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer VertexBuffer {
+    RtVertex gVertices[];
+};
+
+layout(std430, set = 0, binding = 4) readonly buffer IndexBuffer {
+    uint gIndices[];
+};
+
+layout(std430, set = 0, binding = 5) readonly buffer MaterialBuffer {
+    RtMaterial gMaterials[];
+};
+
+layout(std430, set = 0, binding = 6) readonly buffer AreaLightBuffer {
+    RtAreaLight gLights[];
+};
+
+layout(set = 0, binding = 7) uniform sampler2D uTextures[];
+
+/* G-buffer & probe inputs */
+layout(set = 0, binding = 8)  uniform sampler2D   uGbufWorldPosDepth;  /* xyz = worldPos, w = linearViewZ */
+layout(set = 0, binding = 9)  uniform sampler2D   uGbufShadingNormal;  /* xyz = shadingNormal, w = roughness */
+layout(set = 0, binding = 10) uniform sampler2D   uGbufGeomNormal;     /* xyz = geomNormal, w = wetness */
+layout(set = 0, binding = 11) uniform sampler2D   uGbufAlbedoMetal;    /* rgb = albedo, a = metallic */
+layout(set = 0, binding = 12) uniform usampler2D  uGbufInstanceId;     /* r = surfaceInstId, g = materialId */
+layout(set = 0, binding = 13) uniform sampler2D   uMotionVectors;      /* xy = pixel delta to prev pose */
+layout(set = 0, binding = 14) uniform sampler2D   uPrevReflHistory;    /* rgb = radiance, a = histLen */
+layout(set = 0, binding = 15) uniform usampler2D  uPrevReflHitId;      /* r = prevHitInstId, g = prevSurfaceInstId */
+layout(set = 0, binding = 16) uniform samplerCube uLocalReflectionProbe;
+
+/* Dual outputs: filtered + raw reflections & hit instance tracking */
+layout(rgba16f, set = 0, binding = 17) uniform writeonly image2D  uOutReflFiltered;
+layout(rgba16f, set = 0, binding = 18) uniform writeonly image2D  uOutReflRaw;
+layout(rg32ui,  set = 0, binding = 19) uniform writeonly uimage2D uOutReflHitId;
+
+layout(push_constant) uniform ReflectionPushConstants {
+    vec4  cameraPosAndSpread;   /* xyz = cameraPos, w = pixelConeSpreadRad */
+    uvec2 resolution;
+    uint  frameIndex;
+    uint  lightCount;
+    uint  cutEpoch;
+    uint  prevCutEpoch;
+    uint  visiblePartsHash;
+    uint  prevVisiblePartsHash;
+    float roughnessCutoff;
+    float maxReflectionDistance;
+    uint  samplesPerPixel;
+    uint  flags;
+} pc;
+
+vec3 offsetRayOrigin(vec3 p, vec3 n) {
+    const float originScale = 1.0 / 32.0;
+    const float floatScale  = 1.0 / 65536.0;
+    const float intScale    = 256.0;
+
+    ivec3 of_i = ivec3(intScale * n);
+    vec3 p_i = vec3(
+        intBitsToFloat(floatBitsToInt(p.x) + ((p.x < 0.0) ? -of_i.x : of_i.x)),
+        intBitsToFloat(floatBitsToInt(p.y) + ((p.y < 0.0) ? -of_i.y : of_i.y)),
+        intBitsToFloat(floatBitsToInt(p.z) + ((p.z < 0.0) ? -of_i.z : of_i.z))
+    );
+    return vec3(
+        (abs(p.x) < originScale) ? (p.x + floatScale * n.x) : p_i.x,
+        (abs(p.y) < originScale) ? (p.y + floatScale * n.y) : p_i.y,
+        (abs(p.z) < originScale) ? (p.z + floatScale * n.z) : p_i.z
+    );
+}
+
+void buildOnb(vec3 n, out vec3 t, out vec3 b) {
+    float s = (n.z >= 0.0) ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float bb = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * bb, -s * n.x);
+    b = vec3(bb, s + n.y * n.y * a, -n.y);
+}
+
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+vec2 r2StratifiedSample(uvec2 pix, uint frame, uint sampleIdx) {
+    uint seed = pcgHash(pix.x + pcgHash(pix.y + pcgHash(frame * 17u + 13u)));
+    float jx = float(seed & 0xFFFFu) / 65536.0;
+    float jy = float((seed >> 16u) & 0xFFFFu) / 65536.0;
+    const float a1 = 0.7548776662466927;
+    const float a2 = 0.5698402909980532;
+    float n = float(sampleIdx + 1u);
+    return fract(vec2(jx + a1 * n, jy + a2 * n));
+}
+
+float computeEffectiveRoughness(float roughness, float wetness) {
+    float r = clamp(roughness, 0.02, 1.0);
+    float w = clamp(wetness, 0.0, 1.0);
+    return clamp(r * (1.0 - 0.88 * w) + 0.02 * w, 0.02, 1.0);
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 f0) {
+    float m  = clamp(1.0 - cosTheta, 0.0, 1.0);
+    float m2 = m * m;
+    return f0 + (1.0 - f0) * (m2 * m2 * m);
+}
+
+vec3 sampleGgxVndfWorld(vec3 viewDir, vec3 shadingN, float roughness, vec2 u) {
+    float alpha = clamp(roughness * roughness, 0.0016, 1.0);
+    vec3 t, b;
+    buildOnb(shadingN, t, b);
+
+    vec3 ve = vec3(dot(viewDir, t), dot(viewDir, b), max(dot(viewDir, shadingN), 0.001));
+    vec3 vh = normalize(vec3(alpha * ve.x, alpha * ve.y, ve.z));
+
+    float lensq = vh.x * vh.x + vh.y * vh.y;
+    vec3 t1 = (lensq > 1e-7) ? vec3(-vh.y, vh.x, 0.0) * inversesqrt(lensq) : vec3(1.0, 0.0, 0.0);
+    vec3 t2 = cross(vh, t1);
+
+    float r   = sqrt(clamp(u.x, 0.0, 0.999999));
+    float phi = TWO_PI * u.y;
+    float p1  = r * cos(phi);
+    float p2  = r * sin(phi);
+    float s   = 0.5 * (1.0 + vh.z);
+    p2 = (1.0 - s) * sqrt(max(0.0, 1.0 - p1 * p1)) + s * p2;
+
+    float pz = sqrt(max(0.0, 1.0 - p1 * p1 - p2 * p2));
+    vec3 nh  = p1 * t1 + p2 * t2 + pz * vh;
+    vec3 ne  = normalize(vec3(alpha * nh.x, alpha * nh.y, max(0.0, nh.z)));
+    return normalize(t * ne.x + b * ne.y + shadingN * ne.z);
+}
+
+vec3 sampleLocalProbe(vec3 dir, float roughness) {
+    float maxLod = max(0.0, float(textureQueryLevels(uLocalReflectionProbe) - 1));
+    return textureLod(uLocalReflectionProbe, dir, roughness * maxLod).rgb;
+}
+
+bool evaluateCutoutCandidate(rayQueryEXT rq) {
+    uint customIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+    uint geomIdx   = rayQueryGetIntersectionGeometryIndexEXT(rq, false);
+    uint primIdx   = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+    vec2 bary      = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+
+    RtInstanceDesc inst = gInstances[customIdx];
+    RtGeomRangeDesc rng = gGeomRanges[inst.ids.z + geomIdx];
+    RtMaterial mat      = gMaterials[rng.data.y];
+
+    if ((mat.texAndFlags.y & MAT_FLAG_CUTOUT) == 0u || mat.texAndFlags.x == INVALID_ID) {
+        return true;
+    }
+
+    uint baseIdx = inst.offsets.y + rng.data.x + primIdx * 3u;
+    uint i0 = inst.offsets.x + gIndices[baseIdx + 0u];
+    uint i1 = inst.offsets.x + gIndices[baseIdx + 1u];
+    uint i2 = inst.offsets.x + gIndices[baseIdx + 2u];
+
+    vec2 uv0 = vec2(gVertices[i0].posU.w, gVertices[i0].normalV.w);
+    vec2 uv1 = vec2(gVertices[i1].posU.w, gVertices[i1].normalV.w);
+    vec2 uv2 = vec2(gVertices[i2].posU.w, gVertices[i2].normalV.w);
+    float w = 1.0 - bary.x - bary.y;
+    vec2 uv = uv0 * w + uv1 * bary.x + uv2 * bary.y;
+
+    float alpha = textureLod(uTextures[nonuniformEXT(mat.texAndFlags.x)], uv, 0.0).a;
+    return alpha >= mat.wetnessCutoff.y;
+}
+
+float computeRayConeMip(float coneWidthAtHit,
+                        float absNdotR,
+                        float triWorldArea,
+                        float triUvArea,
+                        ivec2 texSize,
+                        int   mipCount) {
+    if (mipCount <= 1 || texSize.x <= 0 || texSize.y <= 0) {
+        return 0.0;
+    }
+    float safeWorld = max(triWorldArea, 1e-6);
+    float safeUv    = max(triUvArea, 1e-6);
+    float texelsPerUnit = sqrt((safeUv * float(texSize.x) * float(texSize.y)) / safeWorld);
+    float footprintTexels = (max(coneWidthAtHit, 1e-5) * texelsPerUnit) / max(absNdotR, 0.1);
+    float rawMip = log2(max(footprintTexels, 1.0));
+    return clamp(rawMip, 0.0, float(mipCount - 1));
+}
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    if (pix.x >= pc.resolution.x || pix.y >= pc.resolution.y) {
+        return;
+    }
+
+    ivec2 ipix = ivec2(pix);
+    vec4 posDepth = texelFetch(uGbufWorldPosDepth, ipix, 0);
+    if (posDepth.w <= 0.0) {
+        imageStore(uOutReflFiltered, ipix, vec4(0.0));
+        imageStore(uOutReflRaw,      ipix, vec4(0.0));
+        imageStore(uOutReflHitId,    ipix, uvec4(0u, 0u, 0u, 0u));
+        return;
+    }
+
+    vec4 snPack    = texelFetch(uGbufShadingNormal, ipix, 0);
+    vec4 gnPack    = texelFetch(uGbufGeomNormal, ipix, 0);
+    vec4 albPack   = texelFetch(uGbufAlbedoMetal, ipix, 0);
+    uint surfInst  = texelFetch(uGbufInstanceId, ipix, 0).r;
+
+    vec3  shadingN  = normalize(snPack.xyz);
+    vec3  geomN     = normalize(gnPack.xyz);
+    float roughness = snPack.w;
+    float wetness   = gnPack.w;
+    vec3  albedo    = albPack.rgb;
+    float metallic  = albPack.a;
+
+    float effRough = computeEffectiveRoughness(roughness, wetness);
+    vec3  viewDir  = normalize(pc.cameraPosAndSpread.xyz - posDepth.xyz);
+    vec3  reflMirror = normalize(reflect(-viewDir, shadingN));
+
+    float dielecF0 = 0.04 + 0.03 * clamp(wetness, 0.0, 1.0);
+    vec3  f0       = mix(vec3(dielecF0), albedo, clamp(metallic, 0.0, 1.0));
+    vec3  fresnel  = fresnelSchlick(max(dot(shadingN, viewDir), 0.001), f0);
+
+    /* Preserve broad matte areas: skip RT ray queries cleanly above roughness cutoff. */
+    if (effRough > pc.roughnessCutoff) {
+        vec3 probeCol = sampleLocalProbe(reflMirror, effRough) * fresnel * (1.0 - 0.7 * effRough);
+        imageStore(uOutReflRaw,      ipix, vec4(probeCol, 0.0));
+        imageStore(uOutReflFiltered, ipix, vec4(probeCol, 1.0));
+        imageStore(uOutReflHitId,    ipix, uvec4(0u, surfInst, 0u, 0u));
+        return;
+    }
+
+    vec3 rayOrigin = offsetRayOrigin(posDepth.xyz, geomN);
+    uint spp       = max(1u, pc.samplesPerPixel);
+    float maxDist  = max(0.5, pc.maxReflectionDistance);
+
+    vec3  accumRad     = vec3(0.0);
+    float accumHitDist = 0.0;
+    uint  hitCount     = 0u;
+    uint  primaryHitId = 0u;
+    bool  hitMoving    = false;
+
+    for (uint s = 0u; s < spp; ++s) {
+        vec2 xi = r2StratifiedSample(pix, pc.frameIndex + 31u, s);
+        vec3 H  = (effRough <= 0.045) ? shadingN : sampleGgxVndfWorld(viewDir, shadingN, effRough, xi);
+        vec3 R  = normalize(reflect(-viewDir, H));
+        if (dot(R, geomN) <= 0.0) {
+            R = reflMirror;
+        }
+
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, uTlas, gl_RayFlagsNoneEXT, RAY_MASK_REFLECTION,
+                              rayOrigin, 0.0, R, maxDist);
+
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                if (evaluateCutoutCandidate(rq)) {
+                    rayQueryConfirmIntersectionEXT(rq);
+                }
+            }
+        }
+
+        vec3 probeCol = sampleLocalProbe(R, effRough);
+
+        if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+            float hitT     = rayQueryGetIntersectionTEXT(rq, true);
+            uint customIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
+            uint geomIdx   = rayQueryGetIntersectionGeometryIndexEXT(rq, true);
+            uint primIdx   = rayQueryGetIntersectionPrimitiveIndexEXT(rq, true);
+            vec2 bary      = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+            mat4x3 o2w     = rayQueryGetIntersectionObjectToWorldEXT(rq, true);
+            mat4x3 w2o     = rayQueryGetIntersectionWorldToObjectEXT(rq, true);
+            bool frontFace = rayQueryGetIntersectionFrontFaceEXT(rq, true);
+
+            RtInstanceDesc inst = gInstances[customIdx];
+            RtGeomRangeDesc rng = gGeomRanges[inst.ids.z + geomIdx];
+            RtMaterial hmat     = gMaterials[rng.data.y];
+
+            ++hitCount;
+            accumHitDist += hitT;
+            hitMoving = hitMoving || ((inst.ids.w & INST_FLAG_MOVING) != 0u);
+            if (primaryHitId == 0u) {
+                primaryHitId = inst.ids.x;
+            }
+
+            uint baseIdx = inst.offsets.y + rng.data.x + primIdx * 3u;
+            uint i0 = inst.offsets.x + gIndices[baseIdx + 0u];
+            uint i1 = inst.offsets.x + gIndices[baseIdx + 1u];
+            uint i2 = inst.offsets.x + gIndices[baseIdx + 2u];
+
+            RtVertex v0 = gVertices[i0];
+            RtVertex v1 = gVertices[i1];
+            RtVertex v2 = gVertices[i2];
+
+            float w = 1.0 - bary.x - bary.y;
+            vec3 wp0 = o2w * vec4(v0.posU.xyz, 1.0);
+            vec3 wp1 = o2w * vec4(v1.posU.xyz, 1.0);
+            vec3 wp2 = o2w * vec4(v2.posU.xyz, 1.0);
+            vec3 hitWorldPos = rayOrigin + R * hitT;
+
+            vec3 localN = normalize(v0.normalV.xyz * w + v1.normalV.xyz * bary.x + v2.normalV.xyz * bary.y);
+            vec3 hitN   = normalize(transpose(mat3(w2o)) * localN);
+            if (!frontFace) {
+                hitN = -hitN;
+            }
+
+            vec2 uv0 = vec2(v0.posU.w, v0.normalV.w);
+            vec2 uv1 = vec2(v1.posU.w, v1.normalV.w);
+            vec2 uv2 = vec2(v2.posU.w, v2.normalV.w);
+            vec2 hitUv = uv0 * w + uv1 * bary.x + uv2 * bary.y;
+
+            /* Ray-cone mip selection */
+            float worldArea  = 0.5 * length(cross(wp1 - wp0, wp2 - wp0));
+            vec2  duv1       = uv1 - uv0;
+            vec2  duv2       = uv2 - uv0;
+            float uvArea     = 0.5 * abs(duv1.x * duv2.y - duv1.y * duv2.x);
+            float coneSpread = pc.cameraPosAndSpread.w + effRough * 0.45;
+            float coneWidth  = 0.002 + hitT * coneSpread;
+
+            vec3 hitAlbedo = hmat.baseColorRoughness.rgb;
+            if (hmat.texAndFlags.x != INVALID_ID) {
+                uint texIdx = hmat.texAndFlags.x;
+                ivec2 tSize = textureSize(uTextures[nonuniformEXT(texIdx)], 0);
+                int mips    = textureQueryLevels(uTextures[nonuniformEXT(texIdx)]);
+                float mip   = computeRayConeMip(coneWidth, abs(dot(hitN, R)),
+                                                worldArea, uvArea, tSize, mips);
+                hitAlbedo  *= textureLod(uTextures[nonuniformEXT(texIdx)], hitUv, mip).rgb;
+            }
+
+            vec3 direct = hitAlbedo * 0.18 + hmat.emissionMetallic.rgb;
+            uint nLights = min(pc.lightCount, 8u);
+            for (uint li = 0u; li < nLights; ++li) {
+                RtAreaLight L = gLights[li];
+                vec3  toL;
+                float atten = 1.0;
+                if (L.kindMask.x == 2u) {
+                    toL = normalize(-L.dirMaxDist.xyz);
+                } else {
+                    vec3 diff = L.posRadius.xyz - hitWorldPos;
+                    float d   = max(length(diff), 0.25);
+                    toL       = diff / d;
+                    atten     = 1.0 / (1.0 + 0.08 * d * d);
+                }
+                float ndl = max(dot(hitN, toL), 0.0);
+                direct += hitAlbedo * L.colorIntensity.rgb * (L.colorIntensity.w * ndl * atten);
+            }
+
+            /* Bounded distance smooth fade into local reflection probe */
+            float fadeStart = maxDist * 0.80;
+            float fade = clamp((hitT - fadeStart) / max(maxDist - fadeStart, 1e-4), 0.0, 1.0);
+            accumRad += mix(direct, probeCol, fade) * fresnel;
+        } else {
+            accumRad += probeCol * fresnel;
+        }
+    }
+
+    vec3  rawRad     = accumRad / float(spp);
+    float meanHitT   = (hitCount > 0u) ? (accumHitDist / float(hitCount)) : 0.0;
+
+    imageStore(uOutReflRaw, ipix, vec4(rawRad, meanHitT));
+
+    /* Short-history temporal reflection filter with cut & disappearing-limb reset */
+    vec2  motion   = texelFetch(uMotionVectors, ipix, 0).xy;
+    ivec2 prevPix  = ivec2(round(vec2(ipix) + motion));
+    bool  inBounds = prevPix.x >= 0 && prevPix.y >= 0 &&
+                     prevPix.x < int(pc.resolution.x) && prevPix.y < int(pc.resolution.y);
+
+    bool hardReset = !inBounds ||
+                     ((pc.flags & (PC_FLAG_RESET_HISTORY | PC_FLAG_FORCE_RAW)) != 0u) ||
+                     (pc.cutEpoch != pc.prevCutEpoch) ||
+                     (pc.visiblePartsHash != pc.prevVisiblePartsHash);
+
+    vec3  outRad     = rawRad;
+    float outHistLen = 1.0;
+
+    if (!hardReset) {
+        vec4  prevHist = texelFetch(uPrevReflHistory, prevPix, 0);
+        uvec2 prevIds  = texelFetch(uPrevReflHitId, prevPix, 0).rg;
+        bool  sameSurface = (prevIds.y == surfInst) && (prevHist.a > 0.5);
+        bool  hitChanged  = (prevIds.x != primaryHitId);
+        float radDelta    = length(rawRad - prevHist.rgb);
+
+        if (sameSurface && !(hitChanged && radDelta > 0.02)) {
+            float maxHist = hitMoving ? 2.0 : 6.0;
+            outHistLen    = min(prevHist.a + 1.0, maxHist);
+            float alpha   = 1.0 / outHistLen;
+            outRad        = mix(prevHist.rgb, rawRad, alpha);
+        }
+    }
+
+    imageStore(uOutReflFiltered, ipix, vec4(outRad, outHistLen));
+    imageStore(uOutReflHitId,    ipix, uvec4(primaryHitId, surfInst, 0u, 0u));
+}

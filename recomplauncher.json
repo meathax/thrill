@@ -1,0 +1,353 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Thrill Kill PC",
+  "repo": "meathax/thrill",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image of the full uncensored USA version, SLUS-00752: a .cue with its .bin files, or a .chd",
+      "role": "game",
+      "formats": [{"type": "file", "extensions": ["cue", "chd"]}],
+      "check": {"ids": ["SLUS-00752"]},
+      "dumps": [{"name": "USA, uncensored", "size": 625982448, "crc32": "3033a172"}]
+    }
+  ],
+  "start": {"program": ["ThrillKill.exe"], "args": ["--data-dir", "{data}"], "opens": "game"},
+  "prepare": {
+    "program": ["ThrillKill.exe"],
+    "args": ["--prepare", "--data-dir", "{data}", "--import={input:game}"],
+    "label": "Compiles the game from your disc. This takes several minutes.",
+    "done": ["{data}/active_manifest.json"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{"path": "{data}/profiles/default/settings.toml"}],
+      "new": {"schema_version": "1", "meta/complete": "true"}
+    }
+  ],
+  "settings": [
+    {
+      "id": "presentation",
+      "label": "Presentation",
+      "help": "The 1998 picture, or new lighting, materials and shadows. F6 switches in the game.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Original", "set": {"presentation": "\"original\""}},
+        {"label": "Remaster", "set": {"presentation": "\"remaster\""}}
+      ],
+      "defaults": {"presentation": "\"original\""}
+    },
+    {
+      "id": "internal_scale",
+      "label": "Internal Resolution",
+      "help": "How large the 3D picture is drawn, in multiples of the console's own.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "1x", "set": {"graphics/internal_scale": "1"}},
+        {"label": "2x", "set": {"graphics/internal_scale": "2"}},
+        {"label": "3x", "set": {"graphics/internal_scale": "3"}},
+        {"label": "4x", "set": {"graphics/internal_scale": "4"}},
+        {"label": "5x", "set": {"graphics/internal_scale": "5"}},
+        {"label": "6x", "set": {"graphics/internal_scale": "6"}},
+        {"label": "7x", "set": {"graphics/internal_scale": "7"}},
+        {"label": "8x", "set": {"graphics/internal_scale": "8"}}
+      ],
+      "defaults": {"graphics/internal_scale": "2"}
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaler",
+      "help": "DLSS and DLAA need an NVIDIA RTX card. All but FSR 1.0 act on fights in the full lighting.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/upscaler": "\"off\""}},
+        {"label": "AMD FSR 1.0", "set": {"graphics/upscaler": "\"fsr1\""}},
+        {"label": "NVIDIA DLSS", "set": {"graphics/upscaler": "\"dlss\""}},
+        {"label": "NVIDIA DLAA", "set": {"graphics/upscaler": "\"dlaa\""}},
+        {"label": "AMD FSR", "set": {"graphics/upscaler": "\"fsr\""}}
+      ],
+      "defaults": {"graphics/upscaler": "\"fsr1\""}
+    },
+    {
+      "id": "upscaler_quality",
+      "label": "Upscaling Quality",
+      "help": "How large DLSS and FSR have the world drawn before they enlarge it.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Native AA", "set": {"graphics/upscaler_quality": "\"native\""}},
+        {"label": "Quality", "set": {"graphics/upscaler_quality": "\"quality\""}},
+        {"label": "Balanced", "set": {"graphics/upscaler_quality": "\"balanced\""}},
+        {"label": "Performance", "set": {"graphics/upscaler_quality": "\"performance\""}},
+        {"label": "Ultra Performance", "set": {"graphics/upscaler_quality": "\"ultra_performance\""}}
+      ],
+      "defaults": {"graphics/upscaler_quality": "\"quality\""}
+    },
+    {
+      "id": "anti_aliasing",
+      "label": "Anti-Aliasing",
+      "help": "Smooths the edges of the 3D picture.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/anti_aliasing": "\"off\""}},
+        {"label": "FXAA", "set": {"graphics/anti_aliasing": "\"fxaa\""}},
+        {"label": "FXAA High", "set": {"graphics/anti_aliasing": "\"msaa_4x\""}}
+      ],
+      "defaults": {"graphics/anti_aliasing": "\"off\""}
+    },
+    {
+      "id": "lighting",
+      "label": "Arena Lighting",
+      "help": "The Remaster's lighting of the arenas and fighters.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/dynamic_lighting": "\"off\""}},
+        {"label": "Enhanced", "set": {"graphics/dynamic_lighting": "\"enhanced\""}},
+        {"label": "Next-Gen PBR", "set": {"graphics/dynamic_lighting": "\"nextgen_pbr\""}}
+      ],
+      "defaults": {"graphics/dynamic_lighting": "\"nextgen_pbr\""},
+      "when": {"presentation": "\"remaster\""}
+    },
+    {
+      "id": "path_tracing",
+      "label": "Path Tracing",
+      "help": "Soft shadows, bounced colour and real reflections. Needs a fast graphics card.",
+      "group": "Graphics",
+      "choices": [{"label": "Off", "set": {"graphics/path_tracing": "false"}}, {"label": "On", "set": {"graphics/path_tracing": "true"}}],
+      "defaults": {"graphics/path_tracing": "false"},
+      "when": {"presentation": "\"remaster\""}
+    },
+    {
+      "id": "gore",
+      "label": "Gore",
+      "help": "Ultra Gore adds spray and wet surfaces. The game's own Blood option still decides whether blood appears.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Original", "set": {"graphics/gore": "\"original\""}},
+        {"label": "Ultra Gore", "set": {"graphics/gore": "\"ultra_gore\""}}
+      ],
+      "defaults": {"graphics/gore": "\"original\""}
+    },
+    {
+      "id": "ambient_occlusion",
+      "label": "Contact Shadows",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/ambient_occlusion": "\"off\""}},
+        {"label": "Medium", "set": {"graphics/ambient_occlusion": "\"medium\""}},
+        {"label": "High", "set": {"graphics/ambient_occlusion": "\"high\""}},
+        {"label": "Ultra", "set": {"graphics/ambient_occlusion": "\"ultra\""}}
+      ],
+      "defaults": {"graphics/ambient_occlusion": "\"high\""},
+      "when": {"presentation": "\"remaster\""},
+      "advanced": true
+    },
+    {
+      "id": "reflections",
+      "label": "Reflections",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/reflections": "\"off\""}},
+        {"label": "Wet Sheen", "set": {"graphics/reflections": "\"wet_sheen\""}},
+        {"label": "Full SSR", "set": {"graphics/reflections": "\"ssr_full\""}}
+      ],
+      "defaults": {"graphics/reflections": "\"ssr_full\""},
+      "when": {"presentation": "\"remaster\""},
+      "advanced": true
+    },
+    {
+      "id": "fog",
+      "label": "Volumetric Atmosphere",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/volumetric_fog": "\"off\""}},
+        {"label": "Subtle", "set": {"graphics/volumetric_fog": "\"subtle\""}},
+        {"label": "Atmospheric", "set": {"graphics/volumetric_fog": "\"atmospheric\""}}
+      ],
+      "defaults": {"graphics/volumetric_fog": "\"atmospheric\""},
+      "when": {"presentation": "\"remaster\""},
+      "advanced": true
+    },
+    {
+      "id": "crt",
+      "label": "CRT Filter",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"graphics/crt_filter": "\"off\""}},
+        {"label": "Scanlines", "set": {"graphics/crt_filter": "\"scanlines\""}},
+        {"label": "Aperture Grille", "set": {"graphics/crt_filter": "\"aperture\""}}
+      ],
+      "defaults": {"graphics/crt_filter": "\"off\""},
+      "advanced": true
+    },
+    {
+      "id": "window_mode",
+      "label": "Window Mode",
+      "help": "Alt+Enter switches in the game.",
+      "group": "Display",
+      "choices": [
+        {"label": "Windowed", "set": {"display/window_mode": "\"windowed\""}},
+        {"label": "Borderless Fullscreen", "set": {"display/window_mode": "\"borderless\""}}
+      ],
+      "defaults": {"display/window_mode": "\"windowed\""}
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect Ratio",
+      "help": "4:3 is the console's own. The others show more of the arena.",
+      "group": "Display",
+      "choices": [
+        {"label": "4:3", "set": {"display/aspect_mode": "\"4:3\""}},
+        {"label": "16:9", "set": {"display/aspect_mode": "\"16:9\""}},
+        {"label": "21:9", "set": {"display/aspect_mode": "\"21:9\""}},
+        {"label": "32:9", "set": {"display/aspect_mode": "\"32:9\""}},
+        {"label": "Fit to Display", "set": {"display/aspect_mode": "\"fit\""}}
+      ],
+      "defaults": {"display/aspect_mode": "\"4:3\""}
+    },
+    {
+      "id": "hdr",
+      "label": "HDR Output",
+      "help": "Needs an HDR display.",
+      "group": "Display",
+      "choices": [
+        {"label": "SDR", "set": {"display/hdr_mode": "\"sdr\""}},
+        {"label": "HDR10", "set": {"display/hdr_mode": "\"hdr10\""}},
+        {"label": "scRGB", "set": {"display/hdr_mode": "\"scrgb\""}}
+      ],
+      "defaults": {"display/hdr_mode": "\"sdr\""}
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame Rate",
+      "help": "Original is the console's own. Higher rates only smooth the picture; the fight runs at the same speed.",
+      "group": "Motion",
+      "choices": [
+        {"label": "Original", "set": {"motion/motion_mode": "\"original\""}},
+        {"label": "60 FPS", "set": {"motion/motion_mode": "\"fixed_60\""}},
+        {"label": "90 FPS", "set": {"motion/motion_mode": "\"fixed_90\""}},
+        {"label": "120 FPS", "set": {"motion/motion_mode": "\"fixed_120\""}},
+        {"label": "144 FPS", "set": {"motion/motion_mode": "\"fixed_144\""}},
+        {"label": "165 FPS", "set": {"motion/motion_mode": "\"fixed_165\""}},
+        {"label": "240 FPS", "set": {"motion/motion_mode": "\"fixed_240\""}},
+        {"label": "Custom Cap", "set": {"motion/motion_mode": "\"custom\""}},
+        {"label": "Uncapped", "set": {"motion/motion_mode": "\"uncapped\""}}
+      ],
+      "defaults": {"motion/motion_mode": "\"uncapped\""}
+    },
+    {
+      "id": "fps_cap",
+      "label": "Custom Frame Rate Cap",
+      "group": "Motion",
+      "slider": {"key": "motion/custom_fps_cap", "min": 30, "max": 1000, "step": 5, "format": "%.0f"},
+      "defaults": {"motion/custom_fps_cap": "120"},
+      "when": {"motion/motion_mode": "\"custom\""}
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Has no effect when the frame rate is Uncapped.",
+      "group": "Motion",
+      "choices": [{"label": "Off", "set": {"motion/vsync": "false"}}, {"label": "On", "set": {"motion/vsync": "true"}}],
+      "defaults": {"motion/vsync": "true"}
+    },
+    {
+      "id": "reflex",
+      "label": "NVIDIA Reflex",
+      "help": "Lowers input delay on cards that support it.",
+      "group": "Motion",
+      "choices": [
+        {"label": "Off", "set": {"motion/reflex_mode": "\"off\""}},
+        {"label": "On", "set": {"motion/reflex_mode": "\"on\""}},
+        {"label": "On + Boost", "set": {"motion/reflex_mode": "\"on_boost\""}}
+      ],
+      "defaults": {"motion/reflex_mode": "\"off\""}
+    },
+    {
+      "id": "master_volume",
+      "label": "Master Volume",
+      "group": "Audio",
+      "slider": {"key": "audio/master_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f"},
+      "defaults": {"audio/master_volume": "100"}
+    },
+    {
+      "id": "music_volume",
+      "label": "Music Volume",
+      "group": "Audio",
+      "slider": {"key": "audio/cdda_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f"},
+      "defaults": {"audio/cdda_volume": "100"}
+    },
+    {
+      "id": "effects_volume",
+      "label": "Effects Volume",
+      "group": "Audio",
+      "slider": {"key": "audio/spu_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f"},
+      "defaults": {"audio/spu_volume": "100"}
+    },
+    {
+      "id": "movie_volume",
+      "label": "Movie Volume",
+      "group": "Audio",
+      "slider": {"key": "audio/movie_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f"},
+      "defaults": {"audio/movie_volume": "100"}
+    },
+    {
+      "id": "enhanced_sound",
+      "label": "Enhanced Sound",
+      "help": "The game's own sounds in higher quality. Off sounds like the console.",
+      "group": "Audio",
+      "choices": [{"label": "Off", "set": {"audio/enhanced": "false"}}, {"label": "On", "set": {"audio/enhanced": "true"}}],
+      "defaults": {"audio/enhanced": "true"}
+    },
+    {
+      "id": "prompts",
+      "label": "Button Prompts",
+      "group": "Game",
+      "choices": [
+        {"label": "Auto", "set": {"controls/prompt_set": "\"auto\""}},
+        {"label": "Xbox", "set": {"controls/prompt_set": "\"xbox\""}},
+        {"label": "PlayStation", "set": {"controls/prompt_set": "\"playstation\""}},
+        {"label": "Nintendo", "set": {"controls/prompt_set": "\"nintendo\""}},
+        {"label": "Keyboard", "set": {"controls/prompt_set": "\"keyboard\""}}
+      ],
+      "defaults": {"controls/prompt_set": "\"xbox\""}
+    },
+    {
+      "id": "auto_save",
+      "label": "Auto-Save",
+      "help": "Saves after matches, changed options and on exit.",
+      "group": "Game",
+      "choices": [{"label": "Off", "set": {"system/auto_save": "false"}}, {"label": "On", "set": {"system/auto_save": "true"}}],
+      "defaults": {"system/auto_save": "true"}
+    },
+    {
+      "id": "reduce_flashes",
+      "label": "Reduce Screen Flashes",
+      "group": "Game",
+      "choices": [{"label": "Off", "set": {"ui/reduce_flashes": "false"}}, {"label": "On", "set": {"ui/reduce_flashes": "true"}}],
+      "defaults": {"ui/reduce_flashes": "false"}
+    },
+    {
+      "id": "reduce_shake",
+      "label": "Reduce Camera Shake",
+      "group": "Game",
+      "choices": [{"label": "Off", "set": {"ui/reduce_camera_shake": "false"}}, {"label": "On", "set": {"ui/reduce_camera_shake": "true"}}],
+      "defaults": {"ui/reduce_camera_shake": "false"}
+    },
+    {
+      "id": "fps_overlay",
+      "label": "FPS Overlay",
+      "group": "Game",
+      "choices": [{"label": "Off", "set": {"system/show_fps_overlay": "false"}}, {"label": "On", "set": {"system/show_fps_overlay": "true"}}],
+      "defaults": {"system/show_fps_overlay": "false"},
+      "advanced": true
+    }
+  ],
+  "saves": ["{data}/saves", "{data}/profiles/default/cards"],
+  "folders": {"game": [{"path": "{data}/imports"}], "saves": [{"path": "{data}/saves"}], "logs": [{"path": "{data}/logs"}]},
+  "actions": [{"id": "saves", "label": "Open Saves Folder", "open": "saves"}, {"id": "logs", "label": "Open Logs Folder", "open": "logs"}],
+  "system": {"minimum": {"storage": "About 2 GB"}}
+}

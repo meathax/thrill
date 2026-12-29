@@ -1,0 +1,407 @@
+#version 460
+/*
+ * tk_blood_flow.comp — Thrill Kill Remaster (M9)
+ * Sparse active-tile thin-film surface advection, receiver/normal-clipped
+ * organic splatter stamping, grout/bar channel bias, capillary thin-edge
+ * pinning, exact conservative outgoing flux clamping, ledge drip emission,
+ * gloss-before-pigment drying curve, and posed-space actor wound drip advection
+ * into 4 x 1024^2 RGBA8 (16 MiB) disjoint per-actor damage UV charts.
+ *
+ * Target: Vulkan 1.3 SPIR-V (`glslc --target-env=vulkan1.3`)
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const uint TK_FLOW_PASS_STAMP_HITS    = 0u;
+const uint TK_FLOW_PASS_ADVECT_TILES  = 1u;
+const uint TK_FLOW_PASS_ACTOR_DRIPS   = 2u;
+
+const uint TK_TILE_DIM                = 16u;
+const uint TK_TILE_CELLS              = 256u;
+const uint TK_ACTOR_MAP_DIM           = 1024u;
+const uint TK_MAX_LEDGE_DRIPS         = 1024u;
+
+layout(push_constant) uniform TkBloodFlowParams {
+    float dt;
+    float gravity_y;
+    float gloss_dry_tau;
+    float pigment_fade_tau;
+    float pin_thickness;
+    float ledge_drip_threshold;
+    float grout_bias_strength;
+    float texel_size_m;
+    uint  tile_count;
+    uint  hit_count;
+    uint  actor_wound_count;
+    uint  guest_blood_enabled;
+    uint  pass_mode;
+    uint  sim_step;
+    uint  _pad0;
+    uint  _pad1;
+} pc;
+
+struct GpuStainTileMeta {
+    vec4  origin_plane_d;     /* xyz = world tile origin, w = plane_d */
+    vec4  tangent_u_grout_u;  /* xyz = tangent U, w = grout_spacing_u */
+    vec4  tangent_v_grout_v;  /* xyz = tangent V, w = grout_spacing_v */
+    vec4  normal_friction;    /* xyz = unit surface normal, w = friction */
+    uvec4 ids;                /* x = receiver_id, y = face_group_id, z = surface_kind, w = ledge_mask */
+    uvec4 state;              /* x = is_active_wet, y = in_use, z = dry_roughness_bits, w = soak_tau_bits */
+};
+
+struct GpuThinFilmCell {
+    vec4 flow; /* x = mobile thickness, y = vx, z = vy, w = age */
+    vec4 look; /* x = pigment, y = dried_mass, z = wetness_gloss, w = roughness */
+};
+
+struct GpuSurfaceHit {
+    vec4  pos_volume;
+    vec4  normal_speed;
+    vec4  vel_seed;
+    uvec4 ids; /* x = receiver_id, y = face_group_id, z = surface_kind, w = flags */
+};
+
+struct GpuLedgeDrip {
+    vec4  pos_volume;
+    vec4  vel_seed;
+    uvec4 meta; /* x = tile_idx, y = edge_id, z = sim_step, w = 0 */
+};
+
+struct GpuActorWoundDrip {
+    vec4  uv_rad_wet;     /* xy = aux_uv, z = radius_uv, w = wetness */
+    vec4  chart_bounds;   /* xy = u_min/v_min, zw = u_max/v_max (disjoint part sub-chart!) */
+    vec4  gravity_local;  /* xy = bone-local gravity UV drip direction, z = pigment, w = depth */
+    uvec4 meta;           /* x = actor_slot, y = part_id, z = active, w = seed */
+};
+
+layout(std430, set = 0, binding = 0) buffer StainTileMetaBuffer {
+    GpuStainTileMeta tiles[];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer ThinFilmReadBuffer {
+    GpuThinFilmCell cells_in[];
+};
+
+layout(std430, set = 0, binding = 2) buffer ThinFilmWriteBuffer {
+    GpuThinFilmCell cells_out[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer SurfaceHitBuffer {
+    uint          in_hit_count;
+    uint          _hpad0;
+    uint          _hpad1;
+    uint          _hpad2;
+    GpuSurfaceHit hits[];
+};
+
+layout(std430, set = 0, binding = 4) buffer LedgeDripOutBuffer {
+    uint         drip_count;
+    uint         _dpad0;
+    uint         _dpad1;
+    uint         _dpad2;
+    GpuLedgeDrip drips[TK_MAX_LEDGE_DRIPS];
+};
+
+/* Exact 4 x 1024^2 RGBA8 = 16 MiB actor auxiliary damage atlas (R=pigment, G=wetness, B=depth, A=age). */
+layout(rgba8, set = 0, binding = 5) uniform image2DArray u_actor_damage_maps;
+
+layout(std430, set = 0, binding = 6) readonly buffer ActorWoundBuffer {
+    GpuActorWoundDrip wounds[];
+};
+
+float hash_phase(uint seed) {
+    uint x = seed;
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return (float(x & 0xFFFFu) / 65535.0) * 6.2831853;
+}
+
+void compute_cell_out_flux(uint tile_idx,
+                           uint x,
+                           uint y,
+                           GpuStainTileMeta tm,
+                           out vec4 out_flux_lrdu,
+                           out vec2 out_vel) {
+    uint base = tile_idx * TK_TILE_CELLS;
+    uint idx = base + y * TK_TILE_DIM + x;
+    GpuThinFilmCell c = cells_in[idx];
+
+    float h = c.flow.x;
+    float excess = h - pc.pin_thickness;
+    if (excess <= 1e-6) {
+        out_flux_lrdu = vec4(0.0);
+        out_vel = vec2(0.0);
+        return;
+    }
+
+    vec3 g_world = vec3(0.0, pc.gravity_y, 0.0);
+    float g_u = dot(g_world, tm.tangent_u_grout_u.xyz);
+    float g_v = dot(g_world, tm.tangent_v_grout_v.xyz);
+
+    float bias_u = 1.0;
+    float bias_v = 1.0;
+    float grout_u = tm.tangent_u_grout_u.w;
+    float grout_v = tm.tangent_v_grout_v.w;
+
+    if (grout_u > 1e-3) {
+        float pos_u = (float(x) + 0.5) * pc.texel_size_m;
+        float rem = abs(pos_u - round(pos_u / grout_u) * grout_u);
+        if (rem <= pc.texel_size_m * 0.55) {
+            bias_v += pc.grout_bias_strength;
+            bias_u *= 0.45;
+        }
+    }
+    if (grout_v > 1e-3) {
+        float pos_v = (float(y) + 0.5) * pc.texel_size_m;
+        float rem = abs(pos_v - round(pos_v / grout_v) * grout_v);
+        if (rem <= pc.texel_size_m * 0.55) {
+            bias_u += pc.grout_bias_strength;
+            bias_v *= 0.45;
+        }
+    }
+    if (tm.ids.z == 2u || tm.ids.z == 3u) { /* GRATE_BAR / PERFORATED_GRATE */
+        bias_u *= 0.25;
+        bias_v *= 1.45;
+    }
+
+    float friction = max(0.25, tm.normal_friction.w);
+    float damp = exp(-friction * pc.dt);
+    float vx = clamp((c.flow.y + g_u * 0.55 * bias_u * pc.dt) * damp, -1.8, 1.8);
+    float vy = clamp((c.flow.z + g_v * 0.55 * bias_v * pc.dt) * damp, -1.8, 1.8);
+    out_vel = vec2(vx, vy);
+
+    float h_l = (x > 0u)                ? cells_in[idx - 1u].flow.x           : h;
+    float h_r = (x + 1u < TK_TILE_DIM)  ? cells_in[idx + 1u].flow.x           : h;
+    float h_d = (y > 0u)                ? cells_in[idx - TK_TILE_DIM].flow.x  : h;
+    float h_u = (y + 1u < TK_TILE_DIM)  ? cells_in[idx + TK_TILE_DIM].flow.x  : h;
+
+    float inv_dx = pc.dt / max(pc.texel_size_m, 1e-4);
+    float k_hydro = 0.08 * pc.dt;
+
+    float fl = (max(0.0, -vx) * inv_dx + k_hydro * max(0.0, h - h_l)) * excess * bias_u;
+    float fr = (max(0.0,  vx) * inv_dx + k_hydro * max(0.0, h - h_r)) * excess * bias_u;
+    float fd = (max(0.0, -vy) * inv_dx + k_hydro * max(0.0, h - h_d)) * excess * bias_v;
+    float fu = (max(0.0,  vy) * inv_dx + k_hydro * max(0.0, h - h_u)) * excess * bias_v;
+
+    uint ledge = tm.ids.w;
+    if (x == 0u && ((ledge & 1u) == 0u)) fl = 0.0;
+    if (x + 1u == TK_TILE_DIM && ((ledge & 2u) == 0u)) fr = 0.0;
+    if (y == 0u && ((ledge & 4u) == 0u)) fd = 0.0;
+    if (y + 1u == TK_TILE_DIM && ((ledge & 8u) == 0u)) fu = 0.0;
+
+    /* Exact conservative flux clamp: outgoing volume never exceeds available excess. */
+    float sum_out = fl + fr + fd + fu;
+    float max_out = excess * 0.75;
+    if (sum_out > max_out && sum_out > 1e-7) {
+        float sc = max_out / sum_out;
+        fl *= sc; fr *= sc; fd *= sc; fu *= sc;
+    }
+    out_flux_lrdu = vec4(fl, fr, fd, fu);
+}
+
+void main() {
+    /* Pass 0: Organic multi-lobe surface stamping clipped by receiver ID, face group & normal angle. */
+    if (pc.pass_mode == TK_FLOW_PASS_STAMP_HITS) {
+        uint x = gl_GlobalInvocationID.x;
+        uint y = gl_GlobalInvocationID.y;
+        uint tile_idx = gl_GlobalInvocationID.z;
+        if (x >= TK_TILE_DIM || y >= TK_TILE_DIM || tile_idx >= pc.tile_count) return;
+
+        GpuStainTileMeta tm = tiles[tile_idx];
+        uint idx = tile_idx * TK_TILE_CELLS + y * TK_TILE_DIM + x;
+        if (tm.state.y == 0u) return;
+
+        if (pc.guest_blood_enabled == 0u) {
+            cells_out[idx].flow = vec4(0.0);
+            cells_out[idx].look = vec4(0.0, 0.0, 0.0, 0.72);
+            return;
+        }
+
+        GpuThinFilmCell c = cells_in[idx];
+        uint hcount = min(pc.hit_count, in_hit_count);
+        for (uint hi = 0u; hi < hcount; ++hi) {
+            GpuSurfaceHit h = hits[hi];
+            /* Skip limb hits (flags & 1u) and clip strictly by receiver_id, face_group_id & normal! */
+            if ((h.ids.w & 1u) != 0u) continue;
+            if (h.ids.x != tm.ids.x || h.ids.y != tm.ids.y) continue;
+            if (dot(tm.normal_friction.xyz, h.normal_speed.xyz) < 0.5) continue;
+
+            vec3 rel = h.pos_volume.xyz - tm.origin_plane_d.xyz;
+            float cx = dot(rel, tm.tangent_u_grout_u.xyz) / max(pc.texel_size_m, 1e-4);
+            float cy = dot(rel, tm.tangent_v_grout_v.xyz) / max(pc.texel_size_m, 1e-4);
+
+            vec2 dxy = vec2(float(x) + 0.5 - cx, float(y) + 0.5 - cy);
+            float r = length(dxy);
+            float theta = atan(dxy.y, dxy.x);
+            uint seed = floatBitsToUint(h.vel_seed.w);
+            float ph = hash_phase(seed);
+            float rad = clamp(1.5 + sqrt(h.pos_volume.w) * 2.2, 1.2, 4.0) *
+                        (1.0 + 0.24 * sin(3.0 * theta + ph) + 0.14 * cos(5.0 * theta - ph));
+            if (r < rad) {
+                float u = 1.0 - (r / max(rad, 1e-4));
+                float dv = (u * u) * h.pos_volume.w * 0.22;
+                c.flow.x += dv;
+                c.flow.y += dot(h.vel_seed.xyz, tm.tangent_u_grout_u.xyz) * 0.12;
+                c.flow.z += dot(h.vel_seed.xyz, tm.tangent_v_grout_v.xyz) * 0.12;
+                c.flow.w  = 0.0;
+                c.look.z  = min(1.0, c.look.z + clamp(dv * 18.0, 0.25, 1.0));
+                c.look.x  = min(1.0, max(c.look.x, (c.flow.x + c.look.y) * 6.0));
+                float dry_r = uintBitsToFloat(tm.state.z);
+                c.look.w  = mix(dry_r, 0.075, c.look.z);
+            }
+        }
+        cells_out[idx] = c;
+        return;
+    }
+
+    /* Pass 1: Active-tile conservative finite-volume thin-film update + drying curve + ledge drips. */
+    if (pc.pass_mode == TK_FLOW_PASS_ADVECT_TILES) {
+        uint x = gl_GlobalInvocationID.x;
+        uint y = gl_GlobalInvocationID.y;
+        uint tile_idx = gl_GlobalInvocationID.z;
+        if (x >= TK_TILE_DIM || y >= TK_TILE_DIM || tile_idx >= pc.tile_count) return;
+
+        GpuStainTileMeta tm = tiles[tile_idx];
+        uint idx = tile_idx * TK_TILE_CELLS + y * TK_TILE_DIM + x;
+        if (tm.state.y == 0u) return;
+
+        if (pc.guest_blood_enabled == 0u) {
+            cells_out[idx].flow = vec4(0.0);
+            cells_out[idx].look = vec4(0.0, 0.0, 0.0, 0.72);
+            return;
+        }
+        if (tm.state.x == 0u) {
+            cells_out[idx] = cells_in[idx];
+            return;
+        }
+
+        vec4 self_flux;
+        vec2 new_vel;
+        compute_cell_out_flux(tile_idx, x, y, tm, self_flux, new_vel);
+
+        float in_total = 0.0;
+        vec4 nf;
+        vec2 dummy_v;
+        if (x + 1u < TK_TILE_DIM) {
+            compute_cell_out_flux(tile_idx, x + 1u, y, tm, nf, dummy_v);
+            in_total += nf.x; /* neighbor's left flux enters us */
+        }
+        if (x > 0u) {
+            compute_cell_out_flux(tile_idx, x - 1u, y, tm, nf, dummy_v);
+            in_total += nf.y; /* neighbor's right flux enters us */
+        }
+        if (y + 1u < TK_TILE_DIM) {
+            compute_cell_out_flux(tile_idx, x, y + 1u, tm, nf, dummy_v);
+            in_total += nf.z; /* neighbor's down flux enters us */
+        }
+        if (y > 0u) {
+            compute_cell_out_flux(tile_idx, x, y - 1u, tm, nf, dummy_v);
+            in_total += nf.w; /* neighbor's up flux enters us */
+        }
+
+        /* Emit ledge drip when open-ledge flux detaches from tile boundary. */
+        float ledge_out = 0.0;
+        uint ledge_edge = 0u;
+        if (x == 0u && self_flux.x > 0.0)                    { ledge_out += self_flux.x; ledge_edge = 0u; }
+        if (x + 1u == TK_TILE_DIM && self_flux.y > 0.0)      { ledge_out += self_flux.y; ledge_edge = 1u; }
+        if (y == 0u && self_flux.z > 0.0)                    { ledge_out += self_flux.z; ledge_edge = 2u; }
+        if (y + 1u == TK_TILE_DIM && self_flux.w > 0.0)      { ledge_out += self_flux.w; ledge_edge = 3u; }
+
+        if (ledge_out >= pc.ledge_drip_threshold * 0.25) {
+            uint d_idx = atomicAdd(drip_count, 1u);
+            if (d_idx < TK_MAX_LEDGE_DRIPS) {
+                vec3 wp = tm.origin_plane_d.xyz
+                        + tm.tangent_u_grout_u.xyz * ((float(x) + 0.5) * pc.texel_size_m)
+                        + tm.tangent_v_grout_v.xyz * ((float(y) + 0.5) * pc.texel_size_m)
+                        + tm.normal_friction.xyz * 0.01;
+                drips[d_idx].pos_volume = vec4(wp, ledge_out);
+                drips[d_idx].vel_seed   = vec4(0.0, -0.35, 0.0, uintBitsToFloat(pc.sim_step ^ idx));
+                drips[d_idx].meta       = uvec4(tile_idx, ledge_edge, pc.sim_step, 0u);
+            }
+        }
+
+        GpuThinFilmCell c = cells_in[idx];
+        float out_total = self_flux.x + self_flux.y + self_flux.z + self_flux.w;
+        float h_new = max(0.0, c.flow.x - out_total + in_total);
+
+        /* Conserve mobile + dried mass exactly; dry gloss FASTER than dark-red pigment! */
+        float soak_tau = max(1.0, uintBitsToFloat(tm.state.w));
+        float dry_delta = min(h_new, h_new * (pc.dt / soak_tau));
+        h_new -= dry_delta;
+        float dried_new = c.look.y + dry_delta;
+
+        float wetness = c.look.z;
+        float age = c.flow.w;
+        if (in_total > 1e-6) {
+            wetness = min(1.0, max(wetness, clamp(in_total * 24.0, 0.35, 1.0)));
+            age *= 0.7;
+        }
+        float total_mass = h_new + dried_new;
+        float pigment = c.look.x;
+        float dry_rough = max(0.15, uintBitsToFloat(tm.state.z));
+        float roughness = c.look.w;
+
+        if (total_mass > 1e-6) {
+            age += pc.dt;
+            wetness *= exp(-pc.dt / max(0.25, pc.gloss_dry_tau));
+            pigment = max(pigment * exp(-pc.dt / max(10.0, pc.pigment_fade_tau)),
+                          clamp(total_mass * 6.0, 0.0, 1.0));
+            roughness = mix(dry_rough, 0.075, clamp(wetness, 0.0, 1.0));
+        }
+
+        cells_out[idx].flow = vec4(h_new, new_vel.x, new_vel.y, age);
+        cells_out[idx].look = vec4(pigment, dried_new, wetness, roughness);
+        return;
+    }
+
+    /* Pass 2: Posed-space actor damage UV chart drip advection (4 x 1024^2 RGBA8 = 16 MiB). */
+    if (pc.pass_mode == TK_FLOW_PASS_ACTOR_DRIPS) {
+        ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+        int layer = int(gl_GlobalInvocationID.z);
+        if (px.x >= int(TK_ACTOR_MAP_DIM) || px.y >= int(TK_ACTOR_MAP_DIM) || layer >= 4) return;
+
+        /* Immediate BLOOD = OFF wipe of all 4 actor damage maps! */
+        if (pc.guest_blood_enabled == 0u) {
+            imageStore(u_actor_damage_maps, ivec3(px, layer), vec4(0.0));
+            return;
+        }
+
+        vec2 uv = (vec2(px) + 0.5) / float(TK_ACTOR_MAP_DIM);
+        vec4 tex = imageLoad(u_actor_damage_maps, ivec3(px, layer));
+
+        /* Gloss (G) dries faster than dark-red pigment (R). */
+        tex.g *= exp(-pc.dt / max(0.25, pc.gloss_dry_tau));
+        if (tex.r > 0.002) {
+            tex.a = min(1.0, tex.a + pc.dt * 0.05);
+        }
+
+        /* Advect active posed-space wound drips strictly inside disjoint part UV sub-chart! */
+        for (uint wi = 0u; wi < pc.actor_wound_count; ++wi) {
+            GpuActorWoundDrip w = wounds[wi];
+            if (w.meta.z == 0u || int(w.meta.x) != layer) continue;
+
+            /* Hard disjoint part chart clip: NEVER bleed into mirrored limb sub-chart! */
+            if (uv.x < w.chart_bounds.x || uv.x > w.chart_bounds.z ||
+                uv.y < w.chart_bounds.y || uv.y > w.chart_bounds.w) {
+                continue;
+            }
+
+            vec2 drip_center = clamp(w.uv_rad_wet.xy + w.gravity_local.xy * (w.uv_rad_wet.w * 0.004),
+                                     w.chart_bounds.xy, w.chart_bounds.zw);
+            float dist = length(uv - drip_center);
+            float rad = max(0.003, w.uv_rad_wet.z);
+            if (dist < rad) {
+                float falloff = 1.0 - (dist / rad);
+                float soft = falloff * falloff;
+                tex.r = clamp(tex.r + w.gravity_local.z * soft * pc.dt * 2.5, 0.0, 1.0);
+                tex.g = max(tex.g, w.uv_rad_wet.w * soft);
+                tex.b = max(tex.b, w.gravity_local.w * soft);
+            }
+        }
+
+        imageStore(u_actor_damage_maps, ivec3(px, layer), tex);
+    }
+}

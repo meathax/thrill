@@ -1,0 +1,901 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_scalar_block_layout : enable
+
+/*
+ * tk_pathtrace.comp — Thrill Kill Remaster (M8) Vulkan 1.3 Compute Path Tracer
+ *
+ * Supports all M8 checkpoints under the single Remaster presentation:
+ *   mode == 0 (TK_PT_MODE_HYBRID_GI):
+ *       Reads raster primary G-buffer hit/normal/material/blood and traces
+ *       explicit NEE shadow rays, rough GGX reflections, and 1-2 bounce
+ *       path-traced indirect diffuse.
+ *   mode == 1 (TK_PT_MODE_FULL_PT):
+ *       Stratified R2 camera ray + GL_EXT_ray_query closest hit + NEE/BSDF MIS
+ *       multi-bounce integrator with compensated Russian roulette.
+ *   mode == 2 (TK_PT_MODE_PROGRESSIVE_REF):
+ *       Frozen linear HDR accumulation (256+ SPP doubling) with ZERO clamps,
+ *       ZERO temporal reuse, ZERO denoiser, higher bounce cap + RR.
+ *
+ * Invariants:
+ *   - Owen-scrambled (0,2) Sobol + R2 sequence indexed by (pixel_xy, sample_index).
+ *   - Explicit NEE + BSDF continuation with Veach Power-Heuristic MIS (zero double-counting).
+ *   - Diffuse Lambert + Heitz GGX VNDF specular with fresh-blood wetness modulation.
+ *   - Strict sealed-room preservation: never injects generic sky light when sealed_room != 0.
+ *   - Separate atomic telemetry counters for primary, visibility, continuation rays & bounce lum.
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float PI      = 3.14159265358979323846;
+const float INV_PI  = 0.31830988618379067154;
+const float TWO_PI  = 6.28318530717958647692;
+const float MAX_U01 = 0.99999994;
+
+const uint MODE_HYBRID_GI       = 0u;
+const uint MODE_FULL_PT         = 1u;
+const uint MODE_PROGRESSIVE_REF = 2u;
+
+const uint MAT_FLAG_TWO_SIDED          = 1u << 0;
+const uint MAT_FLAG_ALPHA_CUTOUT       = 1u << 1;
+const uint MAT_FLAG_PURE_LAMBERT       = 1u << 3;
+const uint MAT_FLAG_SHADOW_BLOB        = 1u << 4;
+const uint MAT_FLAG_STATIC_SHADOW      = 1u << 5;
+const uint MAT_FLAG_HIGH_DETAIL_CASTER = 1u << 6;
+const uint MAT_FLAG_EXCLUDED_SHADOW    = MAT_FLAG_SHADOW_BLOB | MAT_FLAG_STATIC_SHADOW;
+
+/* ---- Scene Buffers & Descriptors ---- */
+
+struct GpuMaterial {
+    vec4  albedo_roughness;      /* rgb = linear albedo, a = perceptual roughness */
+    vec4  emission_metallic;     /* rgb = linear emission, a = metallic */
+    vec4  blood_ior_flags;       /* x = blood_wetness, y = blood_thickness, z = ior, w = uintBitsToFloat(flags) */
+    uvec4 cutout_mask_cutoff;    /* x = cutout_mask_lo, y = cutout_mask_hi, z = floatBitsToUint(alpha_cutoff), w = reserved */
+};
+
+struct GpuVertex {
+    vec4  pos_blood;             /* xyz = world position, w = receiver blood coverage */
+    vec4  normal_pad;            /* xyz = shading normal */
+    vec4  uv_pad;                /* xy = texture UV for alpha-cutout mask, zw = reserved */
+};
+
+struct GpuTriMeta {
+    uvec4 indices_mat;           /* xyz = vertex indices, w = material_id */
+    uvec4 ids_pad;               /* x = instance_id, y = face_id, z = flags, w = emitter_index_or_0xFFFFFFFF */
+};
+
+struct GpuEmitter {
+    uint  tri_idx;
+    float area;
+    float pmf;
+    float cdf;
+    vec4  geom_normal_flags;     /* xyz = geom normal, w = two_sided (>0.5) */
+    vec4  emission_pad;          /* rgb = linear emission */
+};
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT u_tlas;
+
+layout(set = 0, binding = 1, scalar) readonly buffer MaterialBuffer {
+    GpuMaterial g_materials[];
+};
+
+layout(set = 0, binding = 2, scalar) readonly buffer VertexBuffer {
+    GpuVertex g_vertices[];
+};
+
+layout(set = 0, binding = 3, scalar) readonly buffer TriMetaBuffer {
+    GpuTriMeta g_tris[];
+};
+
+layout(set = 0, binding = 4, scalar) readonly buffer EmitterBuffer {
+    GpuEmitter g_emitters[];
+};
+
+layout(set = 0, binding = 5, std430) buffer TelemetryBuffer {
+    uint g_primary_rays_lo;
+    uint g_primary_rays_hi;
+    uint g_visibility_rays_lo;
+    uint g_visibility_rays_hi;
+    uint g_continuation_rays_lo;
+    uint g_continuation_rays_hi;
+    uint g_bounce_lum_fixed;     /* Fixed-point 1e-4 luminance sum */
+    uint g_direct_lum_fixed;
+    uint g_cutout_rejects;
+    uint g_nee_samples_traced;
+};
+
+/* Hybrid G-buffer inputs (used when mode == MODE_HYBRID_GI). */
+layout(set = 0, binding = 6, rgba32f) readonly uniform image2D u_gbuf_pos_depth;
+layout(set = 0, binding = 7, rgba16f) readonly uniform image2D u_gbuf_norm_blood;
+layout(set = 0, binding = 8, rgba32ui) readonly uniform uimage2D u_gbuf_ids;
+
+/* Output & Progressive Accumulation Targets. */
+layout(set = 0, binding = 9,  rgba32f) uniform image2D u_progressive_accum; /* rgb = sum, a = sum_sq_lum */
+layout(set = 0, binding = 10, rgba16f) writeonly uniform image2D u_out_radiance;
+layout(set = 0, binding = 11, rgba16f) writeonly uniform image2D u_out_demod_diff_hitdist;
+layout(set = 0, binding = 12, rgba16f) writeonly uniform image2D u_out_demod_spec_hitdist;
+layout(set = 0, binding = 13, rgba16f) writeonly uniform image2D u_out_normal_roughness;
+layout(set = 0, binding = 14, rgba16f) writeonly uniform image2D u_out_albedo_diff_spec;
+
+layout(set = 0, binding = 15, std140) uniform CameraSceneUBO {
+    vec4  u_cam_pos_vfov;        /* xyz = position, w = tan(vfov/2) */
+    vec4  u_cam_forward_aspect;  /* xyz = forward, w = aspect */
+    vec4  u_cam_right_near;      /* xyz = right, w = near_z */
+    vec4  u_cam_up_far;          /* xyz = up, w = far_z */
+    vec4  u_env_radiance_sealed; /* rgb = env radiance, w = sealed_room (>0.5 => strictly 0 sky!) */
+    uvec4 u_counts;              /* x = width, y = height, z = emitter_count, w = allow_sky_env */
+    uvec4 u_mode_params;         /* x = mode, y = max_bounces, z = rr_start_bounce, w = sample_index */
+    vec4  u_integrator_params;   /* x = radiance_clamp, y = rr_min_survival, z = accum_spp, w = mis_power_flag */
+    uvec4 u_ris_params;          /* x = enable_ris_di, y = ris_candidates, z = contact_nee_samples, w = reserved */
+};
+
+/* ---- Telemetry Helpers ---- */
+
+void recordPrimaryRay() {
+    uint old_lo = atomicAdd(g_primary_rays_lo, 1u);
+    if (old_lo == 0xFFFFFFFFu) atomicAdd(g_primary_rays_hi, 1u);
+}
+
+void recordVisibilityRay() {
+    uint old_lo = atomicAdd(g_visibility_rays_lo, 1u);
+    if (old_lo == 0xFFFFFFFFu) atomicAdd(g_visibility_rays_hi, 1u);
+}
+
+void recordContinuationRay() {
+    uint old_lo = atomicAdd(g_continuation_rays_lo, 1u);
+    if (old_lo == 0xFFFFFFFFu) atomicAdd(g_continuation_rays_hi, 1u);
+}
+
+/* ---- Reproducible Low-Discrepancy Sampler (Owen-Scrambled Sobol + R2) ---- */
+
+uint hashPixel(uvec2 px, uint salt) {
+    uint h = (px.x * 1597334677u) ^ (px.y * 3812015801u) ^ (salt * 2798796415u);
+    h ^= h >> 16u;
+    h *= 0x7feb352du;
+    h ^= h >> 15u;
+    h *= 0x846ca68bu;
+    h ^= h >> 16u;
+    return h;
+}
+
+uint laineKarrasPerm(uint x, uint seed) {
+    x += seed;
+    x ^= x * 0x6c50b47cu;
+    x ^= x * 0xb82f1e52u;
+    x ^= x * 0xc7afe638u;
+    x ^= x * 0x8d22f6e6u;
+    return x;
+}
+
+uint owenScramble(uint x, uint seed) {
+    return bitfieldReverse(laineKarrasPerm(bitfieldReverse(x), seed));
+}
+
+uint sobolDim1(uint idx) {
+    uint v = 0u;
+    for (uint d = 0x80000000u; idx != 0u; idx >>= 1u) {
+        if ((idx & 1u) != 0u) {
+            v ^= d;
+        }
+        d ^= d >> 1u;
+    }
+    return v;
+}
+
+vec2 sampleSobol2D(uvec2 px, uint sampleIdx, uint dimPair) {
+    uint sIdx = hashPixel(px, dimPair * 3u + 1u);
+    uint sX   = hashPixel(px, dimPair * 3u + 2u);
+    uint sY   = hashPixel(px, dimPair * 3u + 3u);
+    uint idx  = owenScramble(sampleIdx, sIdx);
+    uint sx   = owenScramble(bitfieldReverse(idx), sX);
+    uint sy   = owenScramble(sobolDim1(idx), sY);
+    return clamp(vec2(sx, sy) * (1.0 / 4294967296.0), vec2(0.0), vec2(MAX_U01));
+}
+
+vec2 sampleR2(uvec2 px, uint sampleIdx) {
+    const vec2 alpha = vec2(0.7548776662466927, 0.5698402909980533);
+    vec2 shift = vec2(hashPixel(px, 0x9E3779B9u), hashPixel(px, 0x85EBCA6Bu)) * (1.0 / 4294967296.0);
+    return clamp(fract(shift + float(sampleIdx + 1u) * alpha), vec2(0.0), vec2(MAX_U01));
+}
+
+/* ---- Math, ONB, Material & Energy-Conserving GGX/Lambert BSDF ---- */
+
+float luma(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 offsetRayOrigin(vec3 p, vec3 ng) {
+    float scale = 1e-4 * (1.0 + max(abs(p.x), max(abs(p.y), abs(p.z))));
+    return p + ng * scale;
+}
+
+void buildONB(vec3 n, out vec3 t, out vec3 b) {
+    float s = (n.z >= 0.0) ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float bb = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * bb, -s * n.x);
+    b = vec3(bb, s + n.y * n.y * a, -n.y);
+}
+
+float misWeight(float pdfA, float pdfB) {
+    if (pdfA <= 0.0) return 0.0;
+    if (pdfB <= 0.0) return 1.0;
+    if (u_integrator_params.w > 0.5) {
+        float a2 = pdfA * pdfA;
+        float b2 = pdfB * pdfB;
+        return a2 / max(a2 + b2, 1e-20);
+    }
+    return pdfA / max(pdfA + pdfB, 1e-20);
+}
+
+struct EffectiveMat {
+    vec3  albedo;
+    vec3  f0;
+    vec3  emission;
+    float roughness;
+    float metallic;
+    uint  flags;
+};
+
+EffectiveMat evalEffectiveMaterial(uint matId, float surfaceBloodCov) {
+    GpuMaterial m = g_materials[matId];
+    EffectiveMat em;
+    em.albedo    = clamp(m.albedo_roughness.rgb, 0.0, 1.0);
+    em.roughness = clamp(m.albedo_roughness.a, 0.04, 1.0);
+    em.emission  = max(m.emission_metallic.rgb, vec3(0.0));
+    em.metallic  = clamp(m.emission_metallic.a, 0.0, 1.0);
+    em.flags     = floatBitsToUint(m.blood_ior_flags.w);
+
+    float ior   = max(m.blood_ior_flags.z, 1.0);
+    float cov   = clamp(surfaceBloodCov, 0.0, 1.0);
+    float wet   = clamp(max(m.blood_ior_flags.x, cov), 0.0, 1.0);
+    float thick = clamp(max(m.blood_ior_flags.y, cov * 0.85), 0.0, 1.0);
+
+    float dielecF0 = 0.0;
+    if ((em.flags & MAT_FLAG_PURE_LAMBERT) != 0u && wet <= 0.0 && thick <= 0.0) {
+        em.metallic = 0.0;
+        dielecF0 = 0.0;
+    } else {
+        float r0 = (ior - 1.0) / (ior + 1.0);
+        dielecF0 = r0 * r0;
+    }
+
+    if (thick > 0.0) {
+        vec3 transmit = exp(-vec3(1.40, 7.60, 8.80) * (thick * 2.4));
+        vec3 absorbed = em.albedo * transmit;
+        float bodyMix = clamp(1.0 - exp(-2.2 * thick), 0.0, 0.92);
+        em.albedo = mix(absorbed, vec3(0.105, 0.007, 0.007), bodyMix);
+        em.metallic *= (1.0 - 0.85 * thick);
+    }
+    if (wet > 0.0) {
+        em.roughness = clamp(mix(em.roughness, 0.08, wet * 0.88), 0.04, 1.0);
+        dielecF0 = mix(dielecF0, 0.0244, wet);
+    }
+
+    em.f0 = mix(vec3(dielecF0), em.albedo, em.metallic);
+    return em;
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 f0) {
+    float m = clamp(1.0 - cosTheta, 0.0, 1.0);
+    float m2 = m * m;
+    return f0 + (vec3(1.0) - f0) * (m2 * m2 * m);
+}
+
+float ggxD(float ndoth, float alpha) {
+    if (ndoth <= 0.0) return 0.0;
+    float a2 = alpha * alpha;
+    float d = ndoth * ndoth * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-12);
+}
+
+float ggxLambda(float cosTheta, float alpha) {
+    float c = max(cosTheta, 1e-5);
+    float tan2 = max(0.0, 1.0 - c * c) / (c * c);
+    return 0.5 * (sqrt(1.0 + alpha * alpha * tan2) - 1.0);
+}
+
+float ggxG1(float cosTheta, float alpha) {
+    return (cosTheta > 0.0) ? (1.0 / (1.0 + ggxLambda(cosTheta, alpha))) : 0.0;
+}
+
+float ggxG2(float ndotv, float ndotl, float alpha) {
+    if (ndotv <= 0.0 || ndotl <= 0.0) return 0.0;
+    return 1.0 / (1.0 + ggxLambda(ndotv, alpha) + ggxLambda(ndotl, alpha));
+}
+
+float specLobeProb(EffectiveMat em, float ndotv) {
+    float f0Max = max(em.f0.x, max(em.f0.y, em.f0.z));
+    if (f0Max <= 1e-7 && em.metallic <= 1e-7) return 0.0;
+    vec3 fv = fresnelSchlick(ndotv, em.f0);
+    float ws = luma(fv);
+    float wd = luma(em.albedo) * (1.0 - em.metallic) * max(0.0, 1.0 - ws);
+    if (wd <= 1e-7) return 1.0;
+    if (ws <= 1e-7) return 0.0;
+    return clamp(ws / (ws + wd), 0.05, 0.95);
+}
+
+void bsdfEvalSplit(EffectiveMat em, vec3 n, vec3 v, vec3 l, out vec3 fDiff, out vec3 fSpec) {
+    fDiff = vec3(0.0);
+    fSpec = vec3(0.0);
+    float ndotv = dot(n, v);
+    float ndotl = dot(n, l);
+    if (ndotv <= 1e-6 || ndotl <= 1e-6) return;
+
+    float f0Max = max(em.f0.x, max(em.f0.y, em.f0.z));
+    if (f0Max <= 1e-7 && em.metallic <= 1e-7) {
+        fDiff = em.albedo * INV_PI;
+        return;
+    }
+    vec3 hSum = v + l;
+    if (dot(hSum, hSum) <= 1e-12) return;
+    vec3 h = normalize(hSum);
+    float ndoth = max(0.0, dot(n, h));
+    float vdoth = max(0.0, dot(v, h));
+
+    float alpha = clamp(em.roughness * em.roughness, 0.0016, 1.0);
+    vec3 F = fresnelSchlick(vdoth, em.f0);
+    float D = ggxD(ndoth, alpha);
+    float G2 = ggxG2(ndotv, ndotl, alpha);
+
+    fSpec = F * ((D * G2) / max(4.0 * ndotv * ndotl, 1e-7));
+    fDiff = (vec3(1.0) - F) * (1.0 - em.metallic) * em.albedo * INV_PI;
+}
+
+float bsdfPdf(EffectiveMat em, vec3 n, vec3 v, vec3 l) {
+    float ndotv = dot(n, v);
+    float ndotl = dot(n, l);
+    if (ndotv <= 1e-6 || ndotl <= 1e-6) return 0.0;
+
+    float pSpec = specLobeProb(em, ndotv);
+    float pdfDiff = ndotl * INV_PI;
+    if (pSpec <= 0.0) return pdfDiff;
+
+    vec3 hSum = v + l;
+    if (dot(hSum, hSum) <= 1e-12) return (1.0 - pSpec) * pdfDiff;
+    vec3 h = normalize(hSum);
+    float ndoth = max(0.0, dot(n, h));
+    float alpha = clamp(em.roughness * em.roughness, 0.0016, 1.0);
+    float pdfSpec = (ggxG1(ndotv, alpha) * ggxD(ndoth, alpha)) / max(4.0 * ndotv, 1e-7);
+    return (1.0 - pSpec) * pdfDiff + pSpec * pdfSpec;
+}
+
+bool bsdfSample(EffectiveMat em, vec3 n, vec3 v, float uLobe, vec2 uDir,
+                out vec3 outL, out vec3 outF, out float outPdf, out bool outIsSpec) {
+    float ndotv = dot(n, v);
+    if (ndotv <= 1e-6) return false;
+    float pSpec = specLobeProb(em, ndotv);
+    outIsSpec = (uLobe < pSpec);
+
+    vec3 t, b;
+    buildONB(n, t, b);
+
+    if (!outIsSpec) {
+        float r = sqrt(clamp(uDir.x, 0.0, MAX_U01));
+        float phi = TWO_PI * uDir.y;
+        vec3 loc = vec3(r * cos(phi), r * sin(phi), sqrt(max(0.0, 1.0 - r * r)));
+        outL = normalize(t * loc.x + b * loc.y + n * loc.z);
+    } else {
+        float alpha = clamp(em.roughness * em.roughness, 0.0016, 1.0);
+        vec3 ve = vec3(dot(v, t), dot(v, b), max(dot(v, n), 1e-6));
+        vec3 vh = normalize(vec3(alpha * ve.x, alpha * ve.y, ve.z));
+        float lensq = vh.x * vh.x + vh.y * vh.y;
+        vec3 t1 = (lensq > 1e-12) ? vec3(-vh.y, vh.x, 0.0) * inversesqrt(lensq) : vec3(1.0, 0.0, 0.0);
+        vec3 t2 = cross(vh, t1);
+        float r = sqrt(clamp(uDir.x, 0.0, MAX_U01));
+        float phi = TWO_PI * uDir.y;
+        float pt1 = r * cos(phi);
+        float pt2 = r * sin(phi);
+        float s = 0.5 * (1.0 + vh.z);
+        pt2 = (1.0 - s) * sqrt(max(0.0, 1.0 - pt1 * pt1)) + s * pt2;
+        vec3 nh = t1 * pt1 + t2 * pt2 + vh * sqrt(max(0.0, 1.0 - pt1 * pt1 - pt2 * pt2));
+        vec3 ne = normalize(vec3(alpha * nh.x, alpha * nh.y, max(0.0, nh.z)));
+        vec3 le = reflect(-ve, ne);
+        if (le.z <= 1e-6) return false;
+        outL = normalize(t * le.x + b * le.y + n * le.z);
+    }
+
+    if (dot(n, outL) <= 1e-6) return false;
+    outPdf = bsdfPdf(em, n, v, outL);
+    if (outPdf <= 1e-9) return false;
+    vec3 fDiff, fSpec;
+    bsdfEvalSplit(em, n, v, outL, fDiff, fSpec);
+    outF = fDiff + fSpec;
+    return true;
+}
+
+uint selectEmitter(float u, uint count) {
+    uint lo = 0u;
+    uint hi = count - 1u;
+    while (lo < hi) {
+        uint mid = (lo + hi) >> 1u;
+        if (u <= g_emitters[mid].cdf) {
+            hi = mid;
+        } else {
+            lo = mid + 1u;
+        }
+    }
+    return lo;
+}
+
+vec3 evalMissRadiance() {
+    if (u_env_radiance_sealed.w > 0.5 || u_counts.w == 0u) {
+        return vec3(0.0);
+    }
+    return max(u_env_radiance_sealed.rgb, vec3(0.0));
+}
+
+vec3 clampIndirect(vec3 c, float limit) {
+    if (limit <= 0.0) return c;
+    float m = max(c.x, max(c.y, c.z));
+    return (m > limit) ? (c * (limit / m)) : c;
+}
+
+bool isExcludedShadowTri(uint triIdx) {
+    uint matId = g_tris[triIdx].indices_mat.w;
+    uint matFlags = floatBitsToUint(g_materials[matId].blood_ior_flags.w);
+    return (matFlags & MAT_FLAG_EXCLUDED_SHADOW) != 0u;
+}
+
+bool passesAlphaCutout(uint triIdx, vec2 bary) {
+    GpuTriMeta tm = g_tris[triIdx];
+    GpuMaterial mat = g_materials[tm.indices_mat.w];
+    uint matFlags = floatBitsToUint(mat.blood_ior_flags.w);
+    if ((matFlags & MAT_FLAG_ALPHA_CUTOUT) == 0u) {
+        return true;
+    }
+    uint maskLo = mat.cutout_mask_cutoff.x;
+    uint maskHi = mat.cutout_mask_cutoff.y;
+    if (maskLo == 0u && maskHi == 0u) {
+        return true;
+    }
+    float w = 1.0 - bary.x - bary.y;
+    vec2 uv = g_vertices[tm.indices_mat.x].uv_pad.xy * w +
+              g_vertices[tm.indices_mat.y].uv_pad.xy * bary.x +
+              g_vertices[tm.indices_mat.z].uv_pad.xy * bary.y;
+    vec2 tuv = fract(uv);
+    uint ix = min(7u, uint(tuv.x * 8.0));
+    uint iy = min(7u, uint(tuv.y * 8.0));
+    uint bitIdx = iy * 8u + ix;
+    uint bit = (bitIdx < 32u) ? ((maskLo >> bitIdx) & 1u) : ((maskHi >> (bitIdx - 32u)) & 1u);
+    float alpha = (bit != 0u) ? 1.0 : 0.0;
+    float cutoff = uintBitsToFloat(mat.cutout_mask_cutoff.z);
+    if (cutoff <= 0.0) cutoff = 0.5;
+    if (alpha < cutoff) {
+        atomicAdd(g_cutout_rejects, 1u);
+        return false;
+    }
+    return true;
+}
+
+bool traceVisibility(vec3 origin, vec3 dir, float maxDist) {
+    recordVisibilityRay();
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, u_tlas,
+                          gl_RayFlagsTerminateOnFirstHitEXT,
+                          0xFFu, origin, 1e-4, dir, max(maxDist, 1e-4));
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint candTri = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false));
+            vec2 candBary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+            if (!isExcludedShadowTri(candTri) && passesAlphaCutout(candTri, candBary)) {
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+    }
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+struct HitGeom {
+    bool  valid;
+    float t;
+    uint  triIdx;
+    uint  matId;
+    uint  instId;
+    uint  faceId;
+    uint  emitterIdx;
+    vec3  pos;
+    vec3  ng;
+    vec3  ns;
+    float bloodCov;
+};
+
+HitGeom traceClosest(vec3 origin, vec3 dir, float tMax) {
+    HitGeom h;
+    h.valid = false;
+    h.t = tMax;
+    h.triIdx = 0xFFFFFFFFu;
+    h.emitterIdx = 0xFFFFFFFFu;
+
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, u_tlas, gl_RayFlagsNoneEXT,
+                          0xFFu, origin, 1e-4, dir, tMax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint candTri = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false));
+            vec2 candBary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+            if (!isExcludedShadowTri(candTri) && passesAlphaCutout(candTri, candBary)) {
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+    }
+
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+        h.valid  = true;
+        h.t      = rayQueryGetIntersectionTEXT(rq, true);
+        h.triIdx = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+        vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+        float w = 1.0 - bary.x - bary.y;
+
+        GpuTriMeta tm = g_tris[h.triIdx];
+        GpuVertex v0 = g_vertices[tm.indices_mat.x];
+        GpuVertex v1 = g_vertices[tm.indices_mat.y];
+        GpuVertex v2 = g_vertices[tm.indices_mat.z];
+
+        h.pos        = origin + dir * h.t;
+        h.ng         = normalize(cross(v1.pos_blood.xyz - v0.pos_blood.xyz,
+                                       v2.pos_blood.xyz - v0.pos_blood.xyz));
+        vec3 sn      = v0.normal_pad.xyz * w + v1.normal_pad.xyz * bary.x + v2.normal_pad.xyz * bary.y;
+        h.ns         = (dot(sn, sn) > 1e-6) ? normalize(sn) : h.ng;
+        h.bloodCov   = v0.pos_blood.w * w + v1.pos_blood.w * bary.x + v2.pos_blood.w * bary.y;
+        h.matId      = tm.indices_mat.w;
+        h.instId     = tm.ids_pad.x;
+        h.faceId     = tm.ids_pad.y;
+        h.emitterIdx = tm.ids_pad.w;
+    }
+    return h;
+}
+
+void main() {
+    uvec2 px = gl_GlobalInvocationID.xy;
+    if (px.x >= u_counts.x || px.y >= u_counts.y) {
+        return;
+    }
+
+    uint mode       = u_mode_params.x;
+    uint maxBounces = u_mode_params.y;
+    uint rrStart    = u_mode_params.z;
+    uint sampleIdx  = u_mode_params.w;
+    float clampLim  = (mode == MODE_PROGRESSIVE_REF) ? 0.0 : u_integrator_params.x;
+
+    HitGeom hit;
+    hit.valid = false;
+    vec3 viewDir = vec3(0.0, 0.0, 1.0);
+    float primaryDepth = 0.0;
+
+    if (mode == MODE_HYBRID_GI) {
+        vec4 pd = imageLoad(u_gbuf_pos_depth, ivec2(px));
+        vec4 nb = imageLoad(u_gbuf_norm_blood, ivec2(px));
+        uvec4 ids = imageLoad(u_gbuf_ids, ivec2(px));
+        if (pd.w > 0.0) {
+            uint gMatFlags = floatBitsToUint(g_materials[ids.x].blood_ior_flags.w);
+            if ((gMatFlags & MAT_FLAG_EXCLUDED_SHADOW) == 0u) {
+                hit.valid      = true;
+                hit.pos        = pd.xyz;
+                hit.t          = pd.w;
+                hit.ng         = normalize(nb.xyz);
+                hit.ns         = hit.ng;
+                hit.bloodCov   = nb.w;
+                hit.matId      = ids.x;
+                hit.instId     = ids.y;
+                hit.faceId     = ids.z;
+                hit.triIdx     = 0xFFFFFFFFu;
+                hit.emitterIdx = ids.w;
+                viewDir        = normalize(u_cam_pos_vfov.xyz - hit.pos);
+                primaryDepth   = pd.w;
+            } else {
+                vec2 uv = (vec2(px) + vec2(0.5)) / vec2(u_counts.xy);
+                vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+                float tanHalfY = u_cam_pos_vfov.w;
+                float tanHalfX = tanHalfY * u_cam_forward_aspect.w;
+                vec3 rayDir = normalize(u_cam_forward_aspect.xyz +
+                                        u_cam_right_near.xyz * (ndc.x * tanHalfX) +
+                                        u_cam_up_far.xyz * (ndc.y * tanHalfY));
+                recordPrimaryRay();
+                hit = traceClosest(u_cam_pos_vfov.xyz, rayDir, u_cam_up_far.w);
+                viewDir = -rayDir;
+                primaryDepth = hit.valid ? (hit.t * max(0.0, dot(rayDir, u_cam_forward_aspect.xyz))) : 0.0;
+            }
+        }
+    } else {
+        vec2 jitter = (mode == MODE_PROGRESSIVE_REF) ? sampleR2(px, sampleIdx) : vec2(0.5);
+        vec2 uv = (vec2(px) + jitter) / vec2(u_counts.xy);
+        vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+        float tanHalfY = u_cam_pos_vfov.w;
+        float tanHalfX = tanHalfY * u_cam_forward_aspect.w;
+        vec3 rayDir = normalize(u_cam_forward_aspect.xyz +
+                                u_cam_right_near.xyz * (ndc.x * tanHalfX) +
+                                u_cam_up_far.xyz * (ndc.y * tanHalfY));
+        recordPrimaryRay();
+        hit = traceClosest(u_cam_pos_vfov.xyz, rayDir, u_cam_up_far.w);
+        viewDir = -rayDir;
+        primaryDepth = hit.valid ? (hit.t * max(0.0, dot(rayDir, u_cam_forward_aspect.xyz))) : 0.0;
+    }
+
+    if (!hit.valid) {
+        vec3 missCol = evalMissRadiance();
+        if (mode == MODE_PROGRESSIVE_REF) {
+            vec4 prev = (u_integrator_params.z > 0.5) ? imageLoad(u_progressive_accum, ivec2(px)) : vec4(0.0);
+            float ml = luma(missCol);
+            vec4 nextAcc = vec4(prev.rgb + missCol, prev.a + ml * ml);
+            imageStore(u_progressive_accum, ivec2(px), nextAcc);
+            missCol = nextAcc.rgb / max(u_integrator_params.z + 1.0, 1.0);
+        }
+        imageStore(u_out_radiance, ivec2(px), vec4(missCol, 0.0));
+        imageStore(u_out_demod_diff_hitdist, ivec2(px), vec4(0.0));
+        imageStore(u_out_demod_spec_hitdist, ivec2(px), vec4(0.0));
+        imageStore(u_out_normal_roughness, ivec2(px), vec4(0.0, 1.0, 0.0, 1.0));
+        imageStore(u_out_albedo_diff_spec, ivec2(px), vec4(0.0));
+        return;
+    }
+
+    if (dot(hit.ng, viewDir) < 0.0) hit.ng = -hit.ng;
+    if (dot(hit.ns, hit.ng)  < 0.0) hit.ns = -hit.ns;
+
+    EffectiveMat primaryMat = evalEffectiveMaterial(hit.matId, hit.bloodCov);
+    vec3 primaryDiffAlbedo = primaryMat.albedo * (1.0 - primaryMat.metallic);
+    vec3 primarySpecAlbedo = primaryMat.f0;
+    vec3 primaryNormal     = hit.ns;
+    float primaryRough     = primaryMat.roughness;
+
+    vec3 throughput = vec3(1.0);
+    vec3 directRad  = vec3(0.0);
+    vec3 indirectRad = vec3(0.0);
+    vec3 diffPath   = vec3(0.0);
+    vec3 specPath   = vec3(0.0);
+    float diffHitDist = 0.0;
+    float specHitDist = 0.0;
+    float prevBsdfPdf = 0.0;
+    bool firstBounceSpec = false;
+    float segDist = primaryDepth;
+
+    for (uint bounce = 0u; bounce <= maxBounces; ++bounce) {
+        EffectiveMat em = evalEffectiveMaterial(hit.matId, hit.bloodCov);
+
+        /* 1. Hit emission with MIS weighting for bounce >= 1. */
+        if (any(greaterThan(em.emission, vec3(0.0)))) {
+            bool twoSided = (em.flags & MAT_FLAG_TWO_SIDED) != 0u;
+            float emitCos = twoSided ? abs(dot(hit.ng, viewDir)) : dot(hit.ng, viewDir);
+            if (emitCos > 1e-6) {
+                if (bounce == 0u) {
+                    directRad += throughput * em.emission;
+                } else {
+                    float wBsdf = 1.0;
+                    if (hit.emitterIdx != 0xFFFFFFFFu && u_counts.z > 0u) {
+                        GpuEmitter ge = g_emitters[hit.emitterIdx];
+                        float pdfArea = ge.pmf / max(ge.area, 1e-10);
+                        float pdfNee = (pdfArea * segDist * segDist) / emitCos;
+                        wBsdf = misWeight(prevBsdfPdf, pdfNee);
+                    }
+                    vec3 contrib = throughput * em.emission * wBsdf;
+                    if (bounce >= 2u) {
+                        contrib = clampIndirect(contrib, clampLim);
+                        indirectRad += contrib;
+                    } else {
+                        directRad += contrib;
+                    }
+                    if (firstBounceSpec) specPath += contrib; else diffPath += contrib;
+                }
+            }
+        }
+
+        /* 2. Explicit Next-Event Estimation (NEE) with unbiased RIS DI + adaptive bounce-0 contact/detail NEE. */
+        bool willContinue = (bounce < maxBounces);
+        if (u_counts.z > 0u) {
+            bool isContactOrDetail =
+                (bounce == 0u) &&
+                (((em.flags & (MAT_FLAG_HIGH_DETAIL_CASTER | MAT_FLAG_ALPHA_CUTOUT)) != 0u) ||
+                 (primaryDepth < 2.5));
+            uint neeSamples = (isContactOrDetail && u_ris_params.z > 1u) ? min(u_ris_params.z, 8u) : 1u;
+            bool useRis = (u_ris_params.x != 0u) && (u_counts.z > 1u) && (u_ris_params.y > 1u);
+            uint risM = useRis ? min(u_ris_params.y, 16u) : 1u;
+            float invNeeSamples = 1.0 / float(neeSamples);
+
+            for (uint nsIdx = 0u; nsIdx < neeSamples; ++nsIdx) {
+                atomicAdd(g_nee_samples_traced, 1u);
+
+                bool hasCand = false;
+                GpuEmitter chosenGe;
+                vec3 chosenLDir = vec3(0.0);
+                float chosenDist = 0.0;
+                float chosenNdotl = 0.0;
+                float chosenPdfNee = 0.0;
+                vec3 chosenFDiff = vec3(0.0);
+                vec3 chosenFSpec = vec3(0.0);
+                float risInvPdf = 0.0;
+
+                if (!useRis) {
+                    uint dimSel = (nsIdx == 0u) ? (1u + bounce * 5u) : (100u + bounce * 64u + nsIdx * 32u);
+                    uint dimTri = (nsIdx == 0u) ? (2u + bounce * 5u) : (101u + bounce * 64u + nsIdx * 32u);
+                    vec2 uSel = sampleSobol2D(px, sampleIdx, dimSel);
+                    vec2 uTri = sampleSobol2D(px, sampleIdx, dimTri);
+                    uint eIdx = selectEmitter(uSel.x, u_counts.z);
+                    GpuEmitter ge = g_emitters[eIdx];
+                    if (ge.tri_idx != hit.triIdx) {
+                        GpuTriMeta ltm = g_tris[ge.tri_idx];
+                        vec3 lv0 = g_vertices[ltm.indices_mat.x].pos_blood.xyz;
+                        vec3 lv1 = g_vertices[ltm.indices_mat.y].pos_blood.xyz;
+                        vec3 lv2 = g_vertices[ltm.indices_mat.z].pos_blood.xyz;
+                        float su0 = sqrt(uTri.x);
+                        float b0 = 1.0 - su0;
+                        float b1 = uTri.y * su0;
+                        float b2 = 1.0 - b0 - b1;
+                        vec3 lp = lv0 * b0 + lv1 * b1 + lv2 * b2;
+
+                        vec3 toL = lp - hit.pos;
+                        float dist2 = dot(toL, toL);
+                        float dist = sqrt(dist2);
+                        if (dist > 1e-4) {
+                            vec3 lDir = toL / dist;
+                            float ndotl = dot(hit.ns, lDir);
+                            float ndotlG = dot(hit.ng, lDir);
+                            bool twoSided = ge.geom_normal_flags.w > 0.5;
+                            float cosL = twoSided ? abs(dot(ge.geom_normal_flags.xyz, -lDir))
+                                                  : dot(ge.geom_normal_flags.xyz, -lDir);
+                            if (ndotl > 1e-6 && ndotlG > 1e-6 && cosL > 1e-6) {
+                                float pdfArea = ge.pmf / max(ge.area, 1e-10);
+                                float pdfNee = (pdfArea * dist2) / cosL;
+                                bsdfEvalSplit(em, hit.ns, viewDir, lDir, chosenFDiff, chosenFSpec);
+                                chosenGe = ge;
+                                chosenLDir = lDir;
+                                chosenDist = dist;
+                                chosenNdotl = ndotl;
+                                chosenPdfNee = pdfNee;
+                                risInvPdf = 1.0 / max(pdfNee, 1e-12);
+                                hasCand = true;
+                            }
+                        }
+                    }
+                } else {
+                    float wSum = 0.0;
+                    float chosenPHat = 0.0;
+                    for (uint c = 0u; c < risM; ++c) {
+                        uint dimSel = (nsIdx == 0u && c == 0u)
+                                          ? (1u + bounce * 5u)
+                                          : (100u + bounce * 64u + nsIdx * 32u + c * 2u);
+                        uint dimTri = (nsIdx == 0u && c == 0u)
+                                          ? (2u + bounce * 5u)
+                                          : (101u + bounce * 64u + nsIdx * 32u + c * 2u);
+                        vec2 uSel = sampleSobol2D(px, sampleIdx, dimSel);
+                        vec2 uTri = sampleSobol2D(px, sampleIdx, dimTri);
+                        uint eIdx = selectEmitter(uSel.x, u_counts.z);
+                        GpuEmitter ge = g_emitters[eIdx];
+                        if (ge.tri_idx == hit.triIdx) continue;
+                        GpuTriMeta ltm = g_tris[ge.tri_idx];
+                        vec3 lv0 = g_vertices[ltm.indices_mat.x].pos_blood.xyz;
+                        vec3 lv1 = g_vertices[ltm.indices_mat.y].pos_blood.xyz;
+                        vec3 lv2 = g_vertices[ltm.indices_mat.z].pos_blood.xyz;
+                        float su0 = sqrt(uTri.x);
+                        float b0 = 1.0 - su0;
+                        float b1 = uTri.y * su0;
+                        float b2 = 1.0 - b0 - b1;
+                        vec3 lp = lv0 * b0 + lv1 * b1 + lv2 * b2;
+
+                        vec3 toL = lp - hit.pos;
+                        float dist2 = dot(toL, toL);
+                        float dist = sqrt(dist2);
+                        if (dist <= 1e-4) continue;
+                        vec3 lDir = toL / dist;
+                        float ndotl = dot(hit.ns, lDir);
+                        float ndotlG = dot(hit.ng, lDir);
+                        bool twoSided = ge.geom_normal_flags.w > 0.5;
+                        float cosL = twoSided ? abs(dot(ge.geom_normal_flags.xyz, -lDir))
+                                              : dot(ge.geom_normal_flags.xyz, -lDir);
+                        if (ndotl <= 1e-6 || ndotlG <= 1e-6 || cosL <= 1e-6) continue;
+                        float pdfArea = ge.pmf / max(ge.area, 1e-10);
+                        float pdfNee = (pdfArea * dist2) / cosL;
+                        vec3 fDiff, fSpec;
+                        bsdfEvalSplit(em, hit.ns, viewDir, lDir, fDiff, fSpec);
+                        float pHat = luma((fDiff + fSpec) * ge.emission_pad.rgb) * ndotl;
+                        if (pHat <= 0.0 || pdfNee <= 1e-12) continue;
+                        float wi = pHat / pdfNee;
+                        wSum += wi;
+                        if (!hasCand || (uSel.y * wSum < wi)) {
+                            chosenGe = ge;
+                            chosenLDir = lDir;
+                            chosenDist = dist;
+                            chosenNdotl = ndotl;
+                            chosenPdfNee = pdfNee;
+                            chosenFDiff = fDiff;
+                            chosenFSpec = fSpec;
+                            chosenPHat = pHat;
+                            hasCand = true;
+                        }
+                    }
+                    if (hasCand && chosenPHat > 0.0) {
+                        risInvPdf = wSum / (float(risM) * chosenPHat);
+                    } else {
+                        hasCand = false;
+                    }
+                }
+
+                if (hasCand) {
+                    if (traceVisibility(offsetRayOrigin(hit.pos, hit.ng), chosenLDir, chosenDist - 2e-4)) {
+                        float pdfB = bsdfPdf(em, hit.ns, viewDir, chosenLDir);
+                        float wNee = willContinue ? misWeight(chosenPdfNee, pdfB) : 1.0;
+                        float gf = wNee * chosenNdotl * risInvPdf * invNeeSamples;
+                        vec3 contrib = throughput * (chosenFDiff + chosenFSpec) * chosenGe.emission_pad.rgb * gf;
+                        if (bounce == 0u) {
+                            directRad += contrib;
+                            diffPath += throughput * chosenFDiff * chosenGe.emission_pad.rgb * gf;
+                            specPath += throughput * chosenFSpec * chosenGe.emission_pad.rgb * gf;
+                        } else {
+                            contrib = clampIndirect(contrib, clampLim);
+                            indirectRad += contrib;
+                            if (firstBounceSpec) specPath += contrib; else diffPath += contrib;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!willContinue) break;
+
+        /* 3. Compensated Russian roulette (uncorrelated Sobol dimension pair). */
+        if (bounce >= rrStart) {
+            float pSurv = clamp(max(throughput.x, max(throughput.y, throughput.z)),
+                                clamp(u_integrator_params.y, 0.01, 0.99), 0.98);
+            vec2 uRR = sampleSobol2D(px, sampleIdx, 5u + bounce * 5u);
+            if (uRR.x >= pSurv) break;
+            throughput /= pSurv;
+        }
+
+        /* 4. BSDF continuation sampling. */
+        vec2 uLobe = sampleSobol2D(px, sampleIdx, 3u + bounce * 5u);
+        vec2 uDir  = sampleSobol2D(px, sampleIdx, 4u + bounce * 5u);
+        vec3 nextDir, fVal;
+        float pdfB;
+        bool isSpec;
+        if (!bsdfSample(em, hit.ns, viewDir, uLobe.x, uDir, nextDir, fVal, pdfB, isSpec)) {
+            break;
+        }
+        float ndotl = dot(hit.ns, nextDir);
+        if (ndotl <= 1e-6 || pdfB <= 1e-10) break;
+        if (bounce == 0u) firstBounceSpec = isSpec;
+
+        throughput *= fVal * (ndotl / pdfB);
+        if (max(throughput.x, max(throughput.y, throughput.z)) <= 1e-8) break;
+        prevBsdfPdf = pdfB;
+
+        /* 5. Trace continuation ray. */
+        recordContinuationRay();
+        HitGeom nh = traceClosest(offsetRayOrigin(hit.pos, hit.ng), nextDir, 1e6);
+        if (!nh.valid) {
+            vec3 env = evalMissRadiance();
+            if (any(greaterThan(env, vec3(0.0)))) {
+                indirectRad += clampIndirect(throughput * env, clampLim);
+            }
+            break;
+        }
+        if (bounce == 0u) {
+            if (isSpec) specHitDist = nh.t; else diffHitDist = nh.t;
+        }
+
+        hit = nh;
+        viewDir = -nextDir;
+        if (dot(hit.ng, viewDir) < 0.0) hit.ng = -hit.ng;
+        if (dot(hit.ns, hit.ng)  < 0.0) hit.ns = -hit.ns;
+        segDist = nh.t;
+    }
+
+    vec3 totalRad = directRad + indirectRad;
+    atomicAdd(g_direct_lum_fixed, uint(clamp(luma(directRad) * 10000.0, 0.0, 1e7)));
+    atomicAdd(g_bounce_lum_fixed, uint(clamp(luma(indirectRad) * 10000.0, 0.0, 1e7)));
+
+    if (mode == MODE_PROGRESSIVE_REF) {
+        vec4 prev = (u_integrator_params.z > 0.5) ? imageLoad(u_progressive_accum, ivec2(px)) : vec4(0.0);
+        float tl = luma(totalRad);
+        vec4 nextAcc = vec4(prev.rgb + totalRad, prev.a + tl * tl);
+        imageStore(u_progressive_accum, ivec2(px), nextAcc);
+        totalRad = nextAcc.rgb / max(u_integrator_params.z + 1.0, 1.0);
+    }
+
+    vec3 demodDiff = diffPath / max(primaryDiffAlbedo, vec3(0.03));
+    vec3 demodSpec = specPath / max(primarySpecAlbedo, vec3(0.03));
+
+    imageStore(u_out_radiance,           ivec2(px), vec4(totalRad, primaryDepth));
+    imageStore(u_out_demod_diff_hitdist, ivec2(px), vec4(demodDiff, diffHitDist));
+    imageStore(u_out_demod_spec_hitdist, ivec2(px), vec4(demodSpec, specHitDist));
+    imageStore(u_out_normal_roughness,   ivec2(px), vec4(primaryNormal, primaryRough));
+    imageStore(u_out_albedo_diff_spec,   ivec2(px), vec4(primaryDiffAlbedo, luma(primarySpecAlbedo)));
+}

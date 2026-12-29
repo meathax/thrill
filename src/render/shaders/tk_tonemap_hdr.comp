@@ -1,0 +1,236 @@
+#version 460
+
+/*
+ * tk_tonemap_hdr.comp — Thrill Kill Remaster (M9.4) HDR10/scRGB/SDR Display Pass
+ *
+ * Pipeline order (remaster.md M9.4 "HDR and SDR" & "Extras after parity"):
+ *   1. Locked per-arena exposure (exp2(u_exposure_ev)) + subtle authored tint.
+ *   2. Restrained soft-knee highlight bloom (wet glints, sparks, fire only).
+ *   3. Calibrated SDR filmic curve OR HDR highlight rolloff to peak/paper_white.
+ *   4. Composite UI/HUD in display-linear space BEFORE final OETF encoding
+ *      (UI is strictly exempt from scene tone-mapping, bloom & reconstruction!).
+ *   5. Optional paused Photo Mode Original | Remaster wipe + hide-HUD support.
+ *   6. Final encoding:
+ *        - OUTPUT_SDR_SRGB     (0): sRGB OETF + subtle triangular 8-bit dither
+ *        - OUTPUT_HDR10_PQ     (1): Rec.709 -> Rec.2020 + SMPTE ST 2084 PQ
+ *        - OUTPUT_SCRGB_LINEAR (2): Extended linear FP16 (1.0 = 80 nits)
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const uint OUTPUT_SDR_SRGB     = 0u;
+const uint OUTPUT_HDR10_PQ     = 1u;
+const uint OUTPUT_SCRGB_LINEAR = 2u;
+
+layout(set = 0, binding = 0, rgba16f) readonly  uniform image2D u_scene_hdr;
+layout(set = 0, binding = 1, rgba16f) readonly  uniform image2D u_bloom_hdr;
+layout(set = 0, binding = 2, rgba16f) readonly  uniform image2D u_ui_linear_rgba;
+layout(set = 0, binding = 3, rgba8)   readonly  uniform image2D u_original_srgb;
+layout(set = 0, binding = 4, rgba16f) writeonly uniform image2D u_output_display;
+
+layout(set = 0, binding = 5, std140) uniform TonemapUBO {
+    uvec4 u_res_format_flags;  /* xy = width/height, z = output_format, w = bit0:wipe bit1:hideHud bit2:divider bit3:dither */
+    vec4  u_grade_params;      /* x = exposure_ev, y = bloom_thresh, z = bloom_strength, w = shadow_toe */
+    vec4  u_color_params;      /* xyz = arena tint, w = contrast */
+    vec4  u_hdr_nits;          /* x = black_level_nits, y = paper_white_nits, z = peak_nits, w = ui_nits */
+    vec4  u_photo_sat;         /* x = wipe_position [0..1], y = saturation, z = dither_seed, w = grade_mode (0=cal,1=ACES,2=Noir,3=AgX) */
+};
+
+float luma(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 srgbToLinear(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    bvec3 lo = lessThanEqual(c, vec3(0.04045));
+    vec3 lowPart  = c / 12.92;
+    vec3 highPart = pow((c + 0.055) / 1.055, vec3(2.4));
+    return mix(highPart, lowPart, lo);
+}
+
+vec3 linearToSrgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    bvec3 lo = lessThanEqual(c, vec3(0.0031308));
+    vec3 lowPart  = c * 12.92;
+    vec3 highPart = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+    return mix(highPart, lowPart, lo);
+}
+
+vec3 rec709ToRec2020(vec3 c) {
+    return vec3(
+        0.6274040 * c.r + 0.3292820 * c.g + 0.0433136 * c.b,
+        0.0690970 * c.r + 0.9195400 * c.g + 0.0113612 * c.b,
+        0.0163916 * c.r + 0.0880132 * c.g + 0.8955950 * c.b
+    );
+}
+
+vec3 linearNitsToPQ(vec3 nits) {
+    const float m1 = 2610.0 / 16384.0;
+    const float m2 = (2523.0 / 4096.0) * 128.0;
+    const float c1 = 3424.0 / 4096.0;
+    const float c2 = (2413.0 / 4096.0) * 32.0;
+    const float c3 = (2392.0 / 4096.0) * 32.0;
+
+    vec3 y = clamp(nits / 10000.0, 0.0, 1.0);
+    vec3 ym1 = pow(y, vec3(m1));
+    return clamp(pow((c1 + c2 * ym1) / (1.0 + c3 * ym1), vec3(m2)), 0.0, 1.0);
+}
+
+vec3 tonemapAcesFilmic(vec3 x) {
+    x = max(x, vec3(0.0)) * 1.12;
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+vec3 tonemapAgxPunch(vec3 x) {
+    /* Smooth highlight desaturation inset + sigmoid shoulder (AgX-inspired) */
+    x = max(x, vec3(0.0));
+    const mat3 inset = mat3(
+        0.84247906, 0.04232824, 0.04237565,
+        0.07843360, 0.87846864, 0.07843360,
+        0.07922375, 0.07916613, 0.87914297
+    );
+    const mat3 outset = mat3(
+        1.19687900, -0.05289685, -0.05297163,
+       -0.09802088,  1.15190313, -0.09804345,
+       -0.09902974, -0.09896118,  1.15107367
+    );
+    vec3 v = max(inset * x, vec3(1e-6));
+    vec3 y = (v * (2.55 * v + 0.03)) / (v * (2.40 * v + 0.56) + 0.14);
+    return clamp(outset * y, 0.0, 1.0);
+}
+
+float tonemapSdrChannel(float x, float shadowToe, float contrast) {
+    x = max(0.0, x);
+    if (x > 1e-6 && abs(contrast - 1.0) > 1e-4) {
+        x = 0.18 * pow(x / 0.18, contrast);
+    }
+    float y = x + shadowToe * (x / (x + 0.08));
+    const float startCompress = 0.80;
+    if (y < startCompress) return y;
+    const float d = 1.0 - startCompress;
+    return clamp(1.0 - (d * d) / (y + d - startCompress), 0.0, 1.0);
+}
+
+float tonemapHdrChannel(float x, float peakRatio, float shadowToe, float contrast) {
+    x = max(0.0, x);
+    if (x > 1e-6 && abs(contrast - 1.0) > 1e-4) {
+        x = 0.18 * pow(x / 0.18, contrast);
+    }
+    float y = x + shadowToe * (x / (x + 0.08));
+    float p = max(peakRatio, 1.0);
+    float shoulder = 0.80 * p;
+    if (y <= shoulder) return y;
+    float d = p - shoulder;
+    return p - (d * d) / (y + d - shoulder);
+}
+
+vec3 softKneeBloom(vec3 b, float thresh, float strength) {
+    if (strength <= 0.0) return vec3(0.0);
+    float l = luma(b);
+    if (l <= 1e-7) return vec3(0.0);
+    float knee = max(thresh * 0.25, 1e-4);
+    float soft = clamp(l - thresh + knee, 0.0, 2.0 * knee);
+    float contrib = max(l - thresh, (soft * soft) / (4.0 * knee));
+    return b * max(0.0, (contrib / l) * strength);
+}
+
+float triangularDither(ivec2 px, float seed) {
+    float n1 = fract(sin(dot(vec2(px) + seed, vec2(12.9898, 78.233))) * 43758.5453);
+    float n2 = fract(sin(dot(vec2(px) + seed + 17.0, vec2(39.346, 11.135))) * 43758.5453);
+    return (n1 + n2 - 1.0) * (1.0 / 255.0);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= int(u_res_format_flags.x) || px.y >= int(u_res_format_flags.y)) {
+        return;
+    }
+
+    uint outFormat   = u_res_format_flags.z;
+    uint flags       = u_res_format_flags.w;
+    bool wipeEnabled = (flags & 1u) != 0u;
+    bool hideHud     = (flags & 2u) != 0u;
+    bool showDivider = (flags & 4u) != 0u;
+    bool useDither   = (flags & 8u) != 0u;
+
+    bool isHdr       = (outFormat != OUTPUT_SDR_SRGB);
+    float pwNits     = max(u_hdr_nits.y, 80.0);
+    float peakRatio  = max(u_hdr_nits.z / pwNits, 1.0);
+    float uiScale    = isHdr ? (u_hdr_nits.w / pwNits) : 1.0;
+
+    float uCoord = (float(px.x) + 0.5) / float(u_res_format_flags.x);
+    float wipePos = clamp(u_photo_sat.x, 0.0, 1.0);
+    int dividerX = int(round(wipePos * float(u_res_format_flags.x)));
+
+    vec3 displayLin;
+    if (wipeEnabled && uCoord < wipePos) {
+        vec3 origSrgb = imageLoad(u_original_srgb, px).rgb;
+        displayLin = srgbToLinear(origSrgb);
+    } else {
+        float expScale = exp2(u_grade_params.x);
+        vec3 hdr = max(imageLoad(u_scene_hdr, px).rgb, vec3(0.0)) * expScale * u_color_params.rgb;
+        vec3 bloomIn = max(imageLoad(u_bloom_hdr, px).rgb, vec3(0.0)) * expScale;
+        hdr += softKneeBloom(bloomIn, u_grade_params.y, u_grade_params.z);
+
+        float toe = u_grade_params.w;
+        float contrast = u_color_params.w;
+        float gradeMode = u_photo_sat.w;
+        if (!isHdr) {
+            if (gradeMode >= 2.5) {
+                displayLin = tonemapAgxPunch(hdr);
+            } else if (gradeMode >= 1.5) {
+                vec3 m = tonemapAcesFilmic(hdr);
+                float ml = luma(m);
+                float redKeep = smoothstep(0.08, 0.26, m.r - max(m.g, m.b) * 1.18);
+                displayLin = pow(max(mix(vec3(ml), m, mix(0.62, 1.18, redKeep)), vec3(0.0)), vec3(1.06));
+            } else if (gradeMode >= 0.5) {
+                displayLin = tonemapAcesFilmic(hdr);
+            } else {
+                displayLin = vec3(
+                    tonemapSdrChannel(hdr.r, toe, contrast),
+                    tonemapSdrChannel(hdr.g, toe, contrast),
+                    tonemapSdrChannel(hdr.b, toe, contrast)
+                );
+            }
+        } else {
+            displayLin = vec3(
+                tonemapHdrChannel(hdr.r, peakRatio, toe, contrast),
+                tonemapHdrChannel(hdr.g, peakRatio, toe, contrast),
+                tonemapHdrChannel(hdr.b, peakRatio, toe, contrast)
+            );
+        }
+        float l = luma(displayLin);
+        displayLin = max(vec3(0.0), mix(vec3(l), displayLin, u_photo_sat.y));
+    }
+
+    /* Composite UI/HUD in display-linear space BEFORE final OETF encoding! */
+    if (!hideHud) {
+        vec4 ui = imageLoad(u_ui_linear_rgba, px);
+        float uiA = clamp(ui.a, 0.0, 1.0);
+        if (uiA > 0.0) {
+            vec3 uiLin = max(ui.rgb, vec3(0.0)) * uiScale;
+            displayLin = mix(displayLin, uiLin, uiA);
+        }
+    }
+
+    if (wipeEnabled && showDivider && px.x == dividerX) {
+        displayLin = vec3(0.85 * uiScale);
+    }
+
+    vec3 encoded;
+    if (outFormat == OUTPUT_SDR_SRGB) {
+        encoded = linearToSrgb(displayLin);
+        if (useDither) {
+            encoded = clamp(encoded + vec3(triangularDither(px, u_photo_sat.z)), 0.0, 1.0);
+        }
+    } else if (outFormat == OUTPUT_HDR10_PQ) {
+        vec3 nits709  = max(displayLin, vec3(0.0)) * pwNits + vec3(u_hdr_nits.x);
+        vec3 nits2020 = max(rec709ToRec2020(nits709), vec3(0.0));
+        encoded = linearNitsToPQ(nits2020);
+    } else {
+        /* scRGB extended linear FP16: 1.0 = 80 nits */
+        encoded = max(displayLin, vec3(0.0)) * (pwNits / 80.0);
+    }
+
+    imageStore(u_output_display, px, vec4(encoded, 1.0));
+}

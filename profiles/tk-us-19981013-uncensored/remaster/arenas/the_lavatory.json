@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "pack_type": "arena_lighting",
+  "revision_key": "tk-us-19981013-uncensored",
+  "disc_probe_key": "tk-us-uncensored-slus00752",
+  "required_disc_fp": "26c072b61ea27ed27bc2ddfea7d9f9f7a901a37b072914d72a60249460d22222",
+  "arena_id": "the_lavatory",
+  "stage_id": 8,
+  "disc_path": "PSXDATA/ARENAS/BATH.DTA",
+  "disc_dta_path": "PSXDATA/ARENAS/BATH.DTA",
+  "display_name": "The Lavatory",
+  "pilot_rank": 0,
+  "status": "authored_baseline",
+  "art_direction_summary": "Sickly green tile bounce and narrow ceramic highlights; retain grime/dirt and avoid turning into a bright clean white room.",
+  "exposure": {
+    "locked": true,
+    "ev100": -0.25,
+    "min_ev": -1.0,
+    "max_ev": 0.35,
+    "reference_irradiance": 1.0,
+    "bloom_threshold": 1.45,
+    "bloom_intensity": 0.09,
+    "bloom_clamp_max": 0.26,
+    "hdr_paper_white_nits": 203.0,
+    "hdr_peak_nits": 520.0
+  },
+  "colour_grade": {
+    "lift": [0.0, 0.003, 0.0],
+    "gamma": [0.98, 1.02, 0.96],
+    "gain": [0.96, 1.02, 0.92],
+    "saturation": 0.92,
+    "contrast": 1.06,
+    "preserve_stage_vs_blood_red": true
+  },
+  "probe_grid": {
+    "origin": [-10.0, -1.0, -10.0],
+    "cell_size": [2.5, 2.0, 2.5],
+    "counts": [9, 4, 9],
+    "indirect_scale": 0.44,
+    "wall_leak_bias": 0.18,
+    "pt_color_target_rgb": [0.28, 0.38, 0.25],
+    "sky_contribution": 0.0
+  },
+  "emitters": [
+    {
+      "id": "lavatory_tube_overhead_01",
+      "type": "area_strip",
+      "transform": {
+        "position": [0.0, 4.8, 0.0],
+        "direction": [0.0, -1.0, 0.0],
+        "up": [0.0, 0.0, 1.0]
+      },
+      "bone_attachment": "",
+      "extent": [3.4, 0.45],
+      "color_rgb": [0.68, 0.84, 0.62],
+      "intensity": 2.15,
+      "falloff_radius": 13.0,
+      "falloff_exponent": 1.9,
+      "inner_cone_deg": 50.0,
+      "outer_cone_deg": 82.0,
+      "affected_layers": ["arena", "fighters", "blood", "props"],
+      "casts_shadows": true,
+      "shadow_priority": 1,
+      "shadow_resolution": 2048,
+      "shadow_bias_normal": 0.013,
+      "shadow_bias_slope": 1.25,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "flicker",
+        "frequency_hz": 11.5,
+        "amplitude": 0.06,
+        "seed": 401
+      }
+    },
+    {
+      "id": "lavatory_stall_spill_02",
+      "type": "spot",
+      "transform": {
+        "position": [-3.8, 3.6, -2.5],
+        "direction": [0.58, -0.70, 0.41],
+        "up": [0.0, 1.0, 0.0]
+      },
+      "bone_attachment": "",
+      "extent": [0.6, 0.6],
+      "color_rgb": [0.60, 0.72, 0.50],
+      "intensity": 0.95,
+      "falloff_radius": 10.0,
+      "falloff_exponent": 2.0,
+      "inner_cone_deg": 35.0,
+      "outer_cone_deg": 66.0,
+      "affected_layers": ["arena", "fighters", "blood"],
+      "casts_shadows": true,
+      "shadow_priority": 2,
+      "shadow_resolution": 1024,
+      "shadow_bias_normal": 0.016,
+      "shadow_bias_slope": 1.35,
+      "alpha_aware_caster": false,
+      "time_signal": {
+        "mode": "steady",
+        "frequency_hz": 0.0,
+        "amplitude": 0.0,
+        "seed": 402
+      }
+    }
+  ],
+  "fog_volumes": [
+    {
+      "id": "lavatory_damp_haze_01",
+      "bounds_min": [-4.8, -0.3, -4.8],
+      "bounds_max": [4.8, 1.5, 4.8],
+      "density": 0.036,
+      "scattering_rgb": [0.36, 0.46, 0.34],
+      "extinction": 0.048,
+      "anisotropy_g": 0.28,
+      "height_falloff": 1.2,
+      "source_emitter_id": "lavatory_tube_overhead_01"
+    }
+  ],
+  "rejection_guards": {
+    "max_skin_green_shift": 0.14,
+    "min_floor_roughness": 0.22,
+    "max_bloom_luma": 0.26,
+    "max_ambient_lift": 0.05,
+    "min_hud_contrast_ratio": 4.5,
+    "preserve_baked_darks_threshold": 0.07,
+    "rules": [
+      "Avoid brightening the room into a sterile white lavatory; retain tile grime.",
+      "Keep ceramic highlights narrow and localized."
+    ]
+  }
+}

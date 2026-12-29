@@ -1,0 +1,456 @@
+{
+  "schema": "psxrecomp AOT methods v1",
+  "game_id": "SLUS-00752",
+  "static_output": "build/generated/game/overlays_static.c",
+  "disc_set": [
+    {
+      "name": "single_bin",
+      "disc_hashes": {
+        "sha256": "a1f3d4951f82341a44be0c15a3b394e614fa8b53027f7cdf2c61964c9b528eeb",
+        "sha1": "c8ab0902d4bb4a57da905370140362653c4abf27"
+      }
+    },
+    {
+      "name": "track_01",
+      "disc_hashes": {
+        "sha256": "2582161b7e50a239dfc4b539dbdaa4f0e7a9b92bd6a3f1b81fec3b558c48fa22",
+        "sha1": "e41d20185515c802d903ca06043fd18a92cab501"
+      }
+    }
+  ],
+  "bios_resident": false,
+  "strict_bounds": true,
+  "expected_records": 13,
+  "images": [
+    {
+      "method": "psx_exe",
+      "files": [
+        "GAME.EXE"
+      ],
+      "entry_word": {
+        "file": "GAME.EXE",
+        "address": "0x10"
+      },
+      "entries": [
+        "0x8003DB9C",
+        "0x8004C430",
+        "0x8005D698",
+        "0x80063348",
+        "0x80069E64",
+        "0x80070580",
+        "0x80084C6C"
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x800930AC",
+          "end": "0x8009F800",
+          "sha256": "afabd82ac3894d0e193dafc7031c4190139ea256b55c0991b6a4a9c36bf0fb44",
+          "reason": "GAME.EXE .data/.sdata section past final .text return at 0x800930A4+0x800930A8; excludes non-code tables (including 0x8009C74C target of PsyQ lib ID header word 0x19097350 at 0x8007FA08) from code discovery."
+        }
+      ]
+    },
+    {
+      "method": "fixed_address_extents",
+      "allow_missing": true,
+      "extents": [
+        {
+          "file": "PSXDATA/PRACTICE.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x35E4",
+          "sha256": "91344af3658d434a6d285246a6eeab1028c052cfca9893343a584b7906593629",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEF48",
+            "0x800EF634",
+            "0x800EFBB8",
+            "0x800EFD00",
+            "0x800EFD7C",
+            "0x800F00F0",
+            "0x800F0604",
+            "0x800F071C",
+            "0x800F0E9C",
+            "0x800F10DC",
+            "0x800F1280",
+            "0x800F12E8",
+            "0x800F16BC",
+            "0x800F1F00"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/TORTURE/KTOR.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x46D4",
+          "sha256": "ab47e4b7f0388aa6058ce5a961d6432e2eb4885fe06bbe12be722e53c3698f41",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800F1B40",
+            "0x800F1D38",
+            "0x800F2338",
+            "0x800F24D0",
+            "0x800F2A40",
+            "0x800F2B70",
+            "0x800F2BF0",
+            "0x800F2D58",
+            "0x800F2E34"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/JESTER/KJES.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x2EAC",
+          "sha256": "12481eb1d46f0c8bba15fbc1343a341d9aea9bd75241735e5b4a7e499ede8a71",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800F0780",
+            "0x800F0AE0",
+            "0x800F0C90",
+            "0x800F1188",
+            "0x800F1500",
+            "0x800F1680",
+            "0x800F1724",
+            "0x800F182C",
+            "0x800F19B0"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/DOCTOR/KDOC.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x4428",
+          "sha256": "ed45ee8d1cddf08dc9a599fb8dca0cfd6da510c08d3db72d9214c58d4d5bec10",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EECC0",
+            "0x800F1080",
+            "0x800F13F8",
+            "0x800F2148",
+            "0x800F24C0",
+            "0x800F2940",
+            "0x800F2B9C",
+            "0x800F2C48",
+            "0x800F2DEC",
+            "0x800F2F70"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/DOMINA/KDOM.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x38B4",
+          "sha256": "528dd56b2b03ddab60f8c89d7febcbc3a88bd74e49f93b200553b09afe9af1f1",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EED10",
+            "0x800EED84",
+            "0x800F0F44",
+            "0x800F14E4",
+            "0x800F155C",
+            "0x800F1C1C",
+            "0x800F1FC4",
+            "0x800F211C",
+            "0x800F2254",
+            "0x800F22A8",
+            "0x800F23DC"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/DEMON/KDMN.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x2EA8",
+          "sha256": "70c6b4a6591051ec25440162186378797e9de99f1da6c0c60dc30a61c8196f19",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800F0660",
+            "0x800F0AC8",
+            "0x800F0C30",
+            "0x800F0F78",
+            "0x800F1140",
+            "0x800F11C4",
+            "0x800F1304",
+            "0x800F13B4",
+            "0x800F167C",
+            "0x800F175C",
+            "0x800F1840",
+            "0x800F18AC",
+            "0x800F18F4"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/IMP/KIMP.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x2288",
+          "sha256": "ace006b33bfe121c8da1e973e0b63e862c4e056ab67c02d26500fa3dd918f226",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800EFFE0",
+            "0x800F04A8",
+            "0x800F0748",
+            "0x800F08E0",
+            "0x800F09D0",
+            "0x800F0AD8",
+            "0x800F0BBC",
+            "0x800F0CE0",
+            "0x800F0DB0"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/CANIBAL/KCAN.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x2630",
+          "sha256": "729b8850333ce94fcda84539ba1874c4ff1e4cd9c4bf685490e1945a50f5ac88",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800EFF64",
+            "0x800F0384",
+            "0x800F087C",
+            "0x800F0B34",
+            "0x800F0CCC",
+            "0x800F0DFC",
+            "0x800F0F24",
+            "0x800F10B4",
+            "0x800F1148"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/HAFFHAFF/KHAF.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x416C",
+          "sha256": "a73e4c2f82c7fc50500ad69718f0303b86604e75c3bbed3c93374804b95cccbe",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800F1680",
+            "0x800F1B48",
+            "0x800F1D28",
+            "0x800F2040",
+            "0x800F2460",
+            "0x800F25A8",
+            "0x800F264C",
+            "0x800F2770",
+            "0x800F2850",
+            "0x800F299C"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/CONTORT/KCNT.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x1AC8",
+          "sha256": "892e5eac8b8decc7066026eef305558c9f8f833159ea111f06d1f623fcbdfbe9",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800EFA18",
+            "0x800EFB38",
+            "0x800EFEB0",
+            "0x800F02D0",
+            "0x800F0400",
+            "0x800F046C",
+            "0x800F0590"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/APE/KAPE.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x582C",
+          "sha256": "1c879d7d89eb412e9796b0c426e808e4d5cd05ea8f7e50ceb8338cd5a8792244",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEC94",
+            "0x800F29C0",
+            "0x800F2D68",
+            "0x800F3500",
+            "0x800F37E8",
+            "0x800F3B30",
+            "0x800F3C60",
+            "0x800F3DB8",
+            "0x800F3FE0",
+            "0x800F40B4"
+          ]
+        },
+        {
+          "file": "PSXDATA/KILLS/FIRE/KFIR.BIN",
+          "file_offset": 4,
+          "base": "0x800EEC94",
+          "address": "0x800EEC94",
+          "size": "0x46EC",
+          "sha256": "7325461ca333e68314714cd876e21946c0f19fbc2d8f82d756ea82893ad6e3b6",
+          "load_addr": "0x800EEC94",
+          "entries": [
+            "0x800EEE10",
+            "0x800F0D38",
+            "0x800F1C0C",
+            "0x800F279C",
+            "0x800F285C",
+            "0x800F297C",
+            "0x800F2DB4",
+            "0x800F2E5C",
+            "0x800F2FA0",
+            "0x800F3080",
+            "0x800F3190",
+            "0x800F32B8"
+          ]
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "method": "words",
+      "file": "GAME.EXE",
+      "base": "0x80010000",
+      "file_offset": 2048,
+      "values": {
+        "0x800665E8": "0x3C03800F",
+        "0x800665EC": "0x2463EC90",
+        "0x8006669C": "0x800EEC90",
+        "0x80016748": "0x3C048006",
+        "0x8001674C": "0x8C84669C",
+        "0x8001675C": "0x0C01E6FE",
+        "0x8001BD98": "0x3C048006",
+        "0x8001BD9C": "0x8C84669C",
+        "0x8001BDA4": "0x0C01E6FE",
+        "0x8001BDAC": "0x0C03BD8D",
+        "0x80026090": "0x0C03BB25",
+        "0x800260B8": "0x0C03BB30",
+        "0x800260CC": "0x0C03BB44",
+        "0x80026144": "0x0C03BB84",
+        "0x8004E130": "0x0C03C34E",
+        "0x8004E14C": "0x0C03C703",
+        "0x8005939C": "0x0C03BB61"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/TORTURE/KTOR.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000004"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/JESTER/KJES.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000005"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/DOMINA/KDOM.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000006"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/DOCTOR/KDOC.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000007"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/APE/KAPE.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000008"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/IMP/KIMP.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x00000009"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/CONTORT/KCNT.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000A"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/CANIBAL/KCAN.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000B"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/DEMON/KDMN.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000C"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/HAFFHAFF/KHAF.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000D"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/KILLS/FIRE/KFIR.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000E"
+      }
+    },
+    {
+      "method": "words",
+      "file": "PSXDATA/PRACTICE.BIN",
+      "base": "0x800EEC90",
+      "file_offset": 0,
+      "values": {
+        "0x800EEC90": "0x0000000F"
+      }
+    }
+  ]
+}

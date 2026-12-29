@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Thrill Kill Prompt - L2</title>
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#b09c8a"/>
+      <stop offset="0.22" stop-color="#4a4140"/>
+      <stop offset="0.50" stop-color="#1c1b20"/>
+      <stop offset="0.76" stop-color="#685b5d"/>
+      <stop offset="1" stop-color="#262226"/>
+    </linearGradient>
+    <linearGradient id="chalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbee"/>
+      <stop offset="0.62" stop-color="#e3d7bf"/>
+      <stop offset="1" stop-color="#ac9e8a"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="0.42" cy="0.38" r="0.65">
+      <stop offset="0" stop-color="#381e20"/>
+      <stop offset="0.78" stop-color="#181115"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </radialGradient>
+  </defs>
+  <path d="M36 14 H94 Q108 14 110 32 L114 98 Q114 114 96 114 H22 Q10 114 14 96 L24 30 Q26 14 36 14 Z" fill="url(#iron)" stroke="#121014" stroke-width="5"/>
+  <path d="M36 14 H94 Q108 14 110 32 L114 98 Q114 114 96 114 H22 Q10 114 14 96 L24 30 Q26 14 36 14 Z" transform="translate(64 64) scale(0.84 0.86) translate(-64 -64)" fill="url(#plate)" stroke="#0b090b" stroke-width="3"/>
+  <path d="M42.50 52.48L42.50 85.76 M42.50 85.76L59.30 85.76 M69.32 60.18L70.66 56.54 M70.66 56.54L73.23 53.83 M73.23 53.83L76.59 52.55 M76.59 52.55L80.12 52.91 M80.12 52.91L83.20 54.86 M83.20 54.86L85.28 58.05 M85.28 58.05L85.99 61.90 M85.99 61.90L85.21 65.74 M85.25 65.79L68.70 85.76 M68.70 85.76L86.49 85.76" fill="none" stroke="#0b090b" stroke-width="15.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M42.50 52.48L42.50 85.76 M42.50 85.76L59.30 85.76 M69.32 60.18L70.66 56.54 M70.66 56.54L73.23 53.83 M73.23 53.83L76.59 52.55 M76.59 52.55L80.12 52.91 M80.12 52.91L83.20 54.86 M83.20 54.86L85.28 58.05 M85.28 58.05L85.99 61.90 M85.99 61.90L85.21 65.74 M85.25 65.79L68.70 85.76 M68.70 85.76L86.49 85.76" fill="none" stroke="url(#chalk)" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>TK • broken steel seal</title>
+  <defs>
+    <linearGradient id="iron" x2=".3" y2="1">
+      <stop stop-color="#a99582"/><stop offset=".18" stop-color="#3e3736"/>
+      <stop offset=".48" stop-color="#161619"/><stop offset=".74" stop-color="#615456"/>
+      <stop offset="1" stop-color="#242024"/>
+    </linearGradient>
+    <linearGradient id="chalk" x2=".2" y2="1">
+      <stop stop-color="#fffbee"/><stop offset=".65" stop-color="#e3d7bf"/><stop offset="1" stop-color="#a99b88"/>
+    </linearGradient>
+    <linearGradient id="red" x2=".22" y2="1">
+      <stop stop-color="#ff6e46"/><stop offset=".35" stop-color="#ff3723"/>
+      <stop offset=".76" stop-color="#cb101f"/><stop offset="1" stop-color="#7e0718"/>
+    </linearGradient>
+    <radialGradient id="plate"><stop stop-color="#411819"/><stop offset=".82" stop-color="#160f13"/><stop offset="1" stop-color="#090a0d"/></radialGradient>
+    <path id="t" d="M38 61 143 44 138 79 102 84 76 211 43 221 68 89 31 96Z"/>
+    <path id="k" d="m145 57 33-7-12 59 46-68 30-6-59 89 34 69-37-4-26-53-13 66-35 8z"/>
+    <path id="seal" d="M128 7 173 16 213 43 239 83 249 128 239 174 213 213 173 240 128 249 82 240 43 213 16 174 7 128 16 83 43 43 82 16Z"/>
+  </defs>
+  <use href="#seal" fill="url(#iron)" stroke="#121014" stroke-width="6"/>
+  <circle cx="128" cy="128" r="111" fill="url(#plate)" stroke="#08080b" stroke-width="4"/>
+  <circle cx="128" cy="128" r="104" fill="none" stroke="#a71d23" stroke-width="5" stroke-dasharray="105 6 47 5 43 6 18 9"/>
+  <path fill="#7c111a" d="m18 135 53-17-10 19-44 12zm88 93 36-10-3 8-27 7zM24 160l50-23-9 11-36 19z"/>
+  <path fill="#db2425" d="M79 42 127 5 106 35 90 40zM154 216l52 26-18-21-23-10zm44-101 43-22-9 19-29 8z"/>
+  <g stroke="#0b090b" stroke-width="10" stroke-linejoin="bevel">
+    <use href="#t" transform="translate(0 5)"/><use href="#k" transform="translate(0 5)"/>
+    <use href="#t"/><use href="#k"/>
+  </g>
+  <use href="#t" fill="url(#chalk)"/>
+  <use href="#k" fill="url(#red)"/>
+  <path fill="#fffcef" d="m38 61 105-17-1 4L40 65 31 96zm30 28 4-1-29 133z"/>
+  <path fill="#ff9570" d="m145 57 33-7-1 4-29 6-18 68zm67-16 30-6-4 5-24 4-48 65z"/>
+  <path fill="#140f12" d="M113 44 85 58l20-11zm-13 58-20 18 18-9zm-44 42 14-10-15 17zm29 32-18 18 14-6zM37 76l19-7-22 3zm106 6 16-13-18 20zm-27 83 28-20-29 27zm68 33 4-20 4 20zm18-42-19-11 23 8zm10-77-13 7 8-1z"/>
+  <path fill="#09090c" d="m55 206 7-3-6 7zm10-52 4-3-3 8zM118 70l6-4-2 4zm10 112 3-6 1 5zm31-98 2-5 2 1z"/>
+  <path fill="#ef3225" d="m130 202-10 29 1-23zm-14 34 4-4-1 6z"/>
+</svg>

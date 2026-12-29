@@ -1,0 +1,519 @@
+#version 460
+
+/*
+ * tk_movie_restore.comp — Thrill Kill Remaster (M9.4)
+ *                         Vulkan 1.3 Movie Restoration & Industrial Border Framing
+ *
+ * Implements the exact GPU counterpart to src/remaster/tk_movie_restore.{h,cpp}:
+ *   - Pass 0 (PASS_DEBLOCK = 0):
+ *       BT.601 4:2:0 luma-guided joint-bilateral chroma deblocking (eliminating
+ *       PS1 MDEC 8x8/16x16 macroblock chroma bleed without inventing detail) +
+ *       conservative 8x8 luma seam filter + strict 3x3 neighborhood clamp and
+ *       fade-safe black preservation.
+ *   - Pass 1 (PASS_UPSCALE_FRAME = 1):
+ *       Original mode: bit-faithful nearest native MDEC framing inside 4:3,
+ *       matte black outside.
+ *       Remaster mode: directional edge-preserving EASU / elliptical Lanczos-2
+ *       upscaling with strict 2x2 min/max anti-ringing clamp (zero overshoot,
+ *       zero NaN/Inf) + Thrill Kill industrial Cinema-Steel border framing
+ *       (matte gunmetal brushed steel, recessed seam bevel with 0px video
+ *       overlap, deep oxblood side-wing rails, ultrawide vertical seam rivets,
+ *       and fade-coupled dimming).
+ *   - Pass 2 (PASS_COMBINED = 2):
+ *       Single-pass variant combining local chroma deblocking, EASU upscale,
+ *       and industrial border framing directly from u_src_mdec.
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const uint PASS_DEBLOCK       = 0u;
+const uint PASS_UPSCALE_FRAME = 1u;
+const uint PASS_COMBINED      = 2u;
+
+const uint FLAG_REMASTER      = 1u << 0u;
+const uint FLAG_CINEMA_BORDER = 1u << 1u;
+const uint FLAG_FADE_COUPLING = 1u << 2u;
+const uint FLAG_OUTPUT_DITHER = 1u << 3u;
+
+layout(set = 0, binding = 0, rgba8)   readonly  uniform image2D u_src_mdec;
+layout(set = 0, binding = 1, rgba16f) readonly  uniform image2D u_cleaned_in;
+layout(set = 0, binding = 2, rgba16f) writeonly uniform image2D u_output;
+
+/* Exact 160-byte std140 mirror of TkMovieRestoreGpuParams in tk_movie_restore.h. */
+layout(set = 0, binding = 3, std140) uniform MovieRestoreUBO {
+    uvec4 u_src_crop;       /* x = crop_x, y = crop_y, z = active_w, w = active_h */
+    uvec4 u_out_dims;       /* x = out_w, y = out_h, z = pass_mode, w = flags */
+    ivec4 u_canvas_rect;    /* x, y, w, h */
+    ivec4 u_dest_rect;      /* x, y, w, h */
+    vec4  u_deblock_params; /* x = chroma_strength, y = luma_edge_sigma, z = chroma_seam_boost, w = luma_deblock_thresh */
+    vec4  u_scale_params;   /* x = edge_anisotropy, y = sharpness_lobe, z = fade_level, w = border_brightness */
+    vec4  u_border_bg;      /* matte gunmetal steel base */
+    vec4  u_border_bevel;   /* recessed vertical seam bevel */
+    vec4  u_border_accent;  /* deep oxblood industrial trim rail */
+    vec4  u_border_geom;    /* x = bevel_w_px, y = rail_h_px, z = rail_inset_y_px, w = frame_index */
+};
+
+/* =========================================================================
+ * ITU-R BT.601 Color Conversion (Exact PS1 MDEC Color Matrix)
+ * ========================================================================= */
+
+vec3 rgbToYcbcr601(vec3 rgb) {
+    float y  =  0.299000 * rgb.r + 0.587000 * rgb.g + 0.114000 * rgb.b;
+    float cb = -0.168736 * rgb.r - 0.331264 * rgb.g + 0.500000 * rgb.b;
+    float cr =  0.500000 * rgb.r - 0.418688 * rgb.g - 0.081312 * rgb.b;
+    return vec3(y, cb, cr);
+}
+
+vec3 ycbcr601ToRgb(vec3 ycc) {
+    float r = ycc.x + 1.402000 * ycc.z;
+    float g = ycc.x - 0.344136 * ycc.y - 0.714136 * ycc.z;
+    float b = ycc.x + 1.772000 * ycc.y;
+    return clamp(vec3(r, g, b), 0.0, 1.0);
+}
+
+float luma601(vec3 rgb) {
+    return dot(rgb, vec3(0.299000, 0.587000, 0.114000));
+}
+
+/* Clamp local active coordinate into [0, active_w - 1] x [0, active_h - 1]
+ * and offset by u_src_crop.xy when reading from u_src_mdec. */
+vec3 loadRawActive(ivec2 p) {
+    ivec2 maxP = ivec2(int(u_src_crop.z) - 1, int(u_src_crop.w) - 1);
+    ivec2 c = clamp(p, ivec2(0), maxP);
+    ivec2 rawCoord = c + ivec2(u_src_crop.xy);
+    return clamp(imageLoad(u_src_mdec, rawCoord).rgb, 0.0, 1.0);
+}
+
+vec3 loadCleanedActive(ivec2 p) {
+    ivec2 maxP = ivec2(int(u_src_crop.z) - 1, int(u_src_crop.w) - 1);
+    ivec2 c = clamp(p, ivec2(0), maxP);
+    return clamp(imageLoad(u_cleaned_in, c).rgb, 0.0, 1.0);
+}
+
+/* =========================================================================
+ * Stage B: Deterministic 4:2:0 Luma-Guided Chroma Deblocking + 8x8 Luma Seam
+ * ========================================================================= */
+
+vec3 deblockPixel(ivec2 p) {
+    vec3 centerRgb = loadRawActive(p);
+    float chromaStrength = clamp(u_deblock_params.x, 0.0, 1.0);
+    if (chromaStrength <= 1e-5) {
+        return centerRgb;
+    }
+
+    vec3 centerYcc = rgbToYcbcr601(centerRgb);
+
+    /* Fade-safe near-black protection: pure black stays exact pure black. */
+    if (centerYcc.x <= 1e-5 && abs(centerYcc.y) <= 1e-5 && abs(centerYcc.z) <= 1e-5) {
+        return vec3(0.0);
+    }
+
+    /* Detect 8x8 DCT block seam and 16x16 4:2:0 chroma macroblock seam. */
+    int mx8  = p.x & 7;
+    int my8  = p.y & 7;
+    int mx16 = p.x & 15;
+    int my16 = p.y & 15;
+    bool onSeam8X  = (mx8 == 0 || mx8 == 7);
+    bool onSeam8Y  = (my8 == 0 || my8 == 7);
+    bool onSeam16X = (mx16 <= 1 || mx16 >= 14);
+    bool onSeam16Y = (my16 <= 1 || my16 >= 14);
+    bool onSeam    = onSeam8X || onSeam8Y || onSeam16X || onSeam16Y;
+
+    float seamBoost = onSeam ? max(u_deblock_params.z, 1.0) : 1.0;
+    float sigmaS    = onSeam ? 1.65 : 1.15;
+    float sigmaY    = max(u_deblock_params.y, 0.01);
+    float sigmaC    = 0.140 * seamBoost;
+
+    float inv2S2 = 0.5 / (sigmaS * sigmaS);
+    float inv2Y2 = 0.5 / (sigmaY * sigmaY);
+    float inv2C2 = 0.5 / (sigmaC * sigmaC);
+
+    /* Gently attenuate near-black deblocking to prevent lifting black levels. */
+    float fadeAtten = smoothstep(0.01, 0.06, centerYcc.x);
+    float effStrength = chromaStrength * fadeAtten;
+
+    vec2  chromaSum = vec2(0.0);
+    float weightSum = 0.0;
+
+    vec3 nbMin = centerRgb;
+    vec3 nbMax = centerRgb;
+
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            vec3 nbRgb = loadRawActive(p + ivec2(dx, dy));
+            if (abs(dx) <= 1 && abs(dy) <= 1) {
+                nbMin = min(nbMin, nbRgb);
+                nbMax = max(nbMax, nbRgb);
+            }
+            vec3 nbYcc = rgbToYcbcr601(nbRgb);
+
+            float d2  = float(dx * dx + dy * dy);
+            float dyY = nbYcc.x - centerYcc.x;
+            vec2  dC  = nbYcc.yz - centerYcc.yz;
+
+            float w = exp(-d2 * inv2S2 - (dyY * dyY) * inv2Y2 - dot(dC, dC) * inv2C2);
+            chromaSum += nbYcc.yz * w;
+            weightSum += w;
+        }
+    }
+
+    vec2 cleanCbCr = (weightSum > 1e-7) ? (chromaSum / weightSum) : centerYcc.yz;
+    vec2 outCbCr   = mix(centerYcc.yz, cleanCbCr, effStrength);
+
+    /* Conservative 1D 8x8 luma seam deblocking (only in flat gradients). */
+    float outY = centerYcc.x;
+    float lumaThresh = max(u_deblock_params.w, 0.0);
+    if (lumaThresh > 1e-5 && fadeAtten > 0.0) {
+        float flatThresh = lumaThresh * 0.45;
+        if (onSeam8X) {
+            int stepDir = (mx8 == 0) ? -1 : 1;
+            float yAcross = luma601(loadRawActive(p + ivec2(stepDir, 0)));
+            float yInner  = luma601(loadRawActive(p + ivec2(-stepDir, 0)));
+            float yOuter  = luma601(loadRawActive(p + ivec2(stepDir * 2, 0)));
+            float gap     = yAcross - centerYcc.x;
+            if (abs(gap) > 1e-4 && abs(gap) < lumaThresh &&
+                abs(yInner - centerYcc.x) < flatThresh &&
+                abs(yOuter - yAcross) < flatThresh) {
+                outY += clamp(gap * 0.25, -lumaThresh * 0.25, lumaThresh * 0.25) * fadeAtten;
+            }
+        }
+        if (onSeam8Y) {
+            int stepDir = (my8 == 0) ? -1 : 1;
+            float yAcross = luma601(loadRawActive(p + ivec2(0, stepDir)));
+            float yInner  = luma601(loadRawActive(p + ivec2(0, -stepDir)));
+            float yOuter  = luma601(loadRawActive(p + ivec2(0, stepDir * 2)));
+            float gap     = yAcross - outY;
+            if (abs(gap) > 1e-4 && abs(gap) < lumaThresh &&
+                abs(yInner - outY) < flatThresh &&
+                abs(yOuter - yAcross) < flatThresh) {
+                outY += clamp(gap * 0.25, -lumaThresh * 0.25, lumaThresh * 0.25) * fadeAtten;
+            }
+        }
+    }
+
+    vec3 outRgb = ycbcr601ToRgb(vec3(clamp(outY, 0.0, 1.0), outCbCr));
+    /* Strict 3x3 neighborhood clamp prevents any overshoot or haloing. */
+    return clamp(outRgb, nbMin, nbMax);
+}
+
+/* =========================================================================
+ * Stage C: Directional Edge-Preserving EASU / Elliptical Lanczos-2 Upscale
+ * ========================================================================= */
+
+/* Fast negative-lobe Lanczos-2 approximation (FSR EASU style):
+ * w(d2) = (25/16 * (2/5 * d2 - 1)^2 - 9/16) * (lob * d2 - 1)^2 for d2 < clip. */
+float easuWeight(float d2, float lob, float clp) {
+    float x = min(d2, clp);
+    float a = (2.0 / 5.0) * x - 1.0;
+    float b = lob * x - 1.0;
+    float w = (25.0 / 16.0) * (a * a) - (9.0 / 16.0);
+    return w * (b * b);
+}
+
+void accumulateDir(inout vec2 dir, inout float len, vec2 pp,
+                   float lB, float lD, float lE, float lF, float lH) {
+    float dc = lF - lD;
+    float dL = abs(lD - lE);
+    float dR = abs(lF - lE);
+    float lenX = max(dL, dR);
+    float dirX = dc;
+    float lenXNorm = (lenX > 1e-6) ? clamp(abs(dirX) / lenX, 0.0, 1.0) : 0.0;
+    lenXNorm *= lenXNorm;
+
+    float dv = lH - lB;
+    float dT = abs(lB - lE);
+    float dB = abs(lH - lE);
+    float lenY = max(dT, dB);
+    float dirY = dv;
+    float lenYNorm = (lenY > 1e-6) ? clamp(abs(dirY) / lenY, 0.0, 1.0) : 0.0;
+    lenYNorm *= lenYNorm;
+
+    float w = pp.x * pp.y;
+    dir += vec2(dirX, dirY) * w;
+    len += (lenXNorm + lenYNorm) * 0.5 * w;
+}
+
+/* Compact 3x3 luma-guided chroma deblock for single-pass PASS_COMBINED mode
+ * (keeps GPU register pressure and SPIR-V size minimal when invoked per-tap). */
+vec3 deblockPixelFast3x3(ivec2 p) {
+    vec3 centerRgb = loadRawActive(p);
+    float chromaStrength = clamp(u_deblock_params.x, 0.0, 1.0);
+    if (chromaStrength <= 1e-5) {
+        return centerRgb;
+    }
+    vec3 centerYcc = rgbToYcbcr601(centerRgb);
+    if (centerYcc.x <= 1e-5 && abs(centerYcc.y) <= 1e-5 && abs(centerYcc.z) <= 1e-5) {
+        return vec3(0.0);
+    }
+
+    int mx8 = p.x & 7;
+    int my8 = p.y & 7;
+    bool onSeam = (mx8 == 0 || mx8 == 7 || my8 == 0 || my8 == 7);
+    float sigmaY = max(u_deblock_params.y, 0.01);
+    float sigmaC = 0.140 * (onSeam ? max(u_deblock_params.z, 1.0) : 1.0);
+    float inv2Y2 = 0.5 / (sigmaY * sigmaY);
+    float inv2C2 = 0.5 / (sigmaC * sigmaC);
+    float effStrength = chromaStrength * smoothstep(0.01, 0.06, centerYcc.x);
+
+    vec2 chromaSum = vec2(0.0);
+    float weightSum = 0.0;
+    vec3 nbMin = centerRgb;
+    vec3 nbMax = centerRgb;
+
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            vec3 nbRgb = loadRawActive(p + ivec2(dx, dy));
+            nbMin = min(nbMin, nbRgb);
+            nbMax = max(nbMax, nbRgb);
+            vec3 nbYcc = rgbToYcbcr601(nbRgb);
+            float d2 = float(dx * dx + dy * dy);
+            float dyY = nbYcc.x - centerYcc.x;
+            vec2 dC = nbYcc.yz - centerYcc.yz;
+            float w = exp(-d2 * 0.35 - (dyY * dyY) * inv2Y2 - dot(dC, dC) * inv2C2);
+            chromaSum += nbYcc.yz * w;
+            weightSum += w;
+        }
+    }
+
+    vec2 cleanCbCr = (weightSum > 1e-7) ? (chromaSum / weightSum) : centerYcc.yz;
+    vec2 outCbCr   = mix(centerYcc.yz, cleanCbCr, effStrength);
+    return clamp(ycbcr601ToRgb(vec3(centerYcc.x, outCbCr)), nbMin, nbMax);
+}
+
+vec3 sampleActiveForUpscale(ivec2 p, uint passMode) {
+    if (passMode == PASS_COMBINED) {
+        return deblockPixelFast3x3(p);
+    }
+    return loadCleanedActive(p);
+}
+
+vec3 upscaleEasuLanczos(vec2 srcPos, uint passMode) {
+    ivec2 fp = ivec2(floor(srcPos));
+    vec2  f  = srcPos - vec2(fp);
+
+    /* 12-tap EASU cross-plus-corners footprint around fp..fp+1:
+     *       b c
+     *     e f g h
+     *     i j k l
+     *       n o
+     */
+    vec3 cB = sampleActiveForUpscale(fp + ivec2( 0, -1), passMode);
+    vec3 cC = sampleActiveForUpscale(fp + ivec2( 1, -1), passMode);
+    vec3 cE = sampleActiveForUpscale(fp + ivec2(-1,  0), passMode);
+    vec3 cF = sampleActiveForUpscale(fp + ivec2( 0,  0), passMode);
+    vec3 cG = sampleActiveForUpscale(fp + ivec2( 1,  0), passMode);
+    vec3 cH = sampleActiveForUpscale(fp + ivec2( 2,  0), passMode);
+    vec3 cI = sampleActiveForUpscale(fp + ivec2(-1,  1), passMode);
+    vec3 cJ = sampleActiveForUpscale(fp + ivec2( 0,  1), passMode);
+    vec3 cK = sampleActiveForUpscale(fp + ivec2( 1,  1), passMode);
+    vec3 cL = sampleActiveForUpscale(fp + ivec2( 2,  1), passMode);
+    vec3 cN = sampleActiveForUpscale(fp + ivec2( 0,  2), passMode);
+    vec3 cO = sampleActiveForUpscale(fp + ivec2( 1,  2), passMode);
+
+    float lB = luma601(cB), lC = luma601(cC);
+    float lE = luma601(cE), lF = luma601(cF), lG = luma601(cG), lH = luma601(cH);
+    float lI = luma601(cI), lJ = luma601(cJ), lK = luma601(cK), lL = luma601(cL);
+    float lN = luma601(cN), lO = luma601(cO);
+
+    /* Compute local gradient direction across the 4 central texels. */
+    vec2  dir = vec2(0.0);
+    float len = 0.0;
+    accumulateDir(dir, len, vec2(1.0 - f.x, 1.0 - f.y), lB, lE, lF, lG, lJ);
+    accumulateDir(dir, len, vec2(      f.x, 1.0 - f.y), lC, lF, lG, lH, lK);
+    accumulateDir(dir, len, vec2(1.0 - f.x,       f.y), lF, lI, lJ, lK, lN);
+    accumulateDir(dir, len, vec2(      f.x,       f.y), lG, lJ, lK, lL, lO);
+
+    float dirLen2 = dot(dir, dir);
+    vec2  normDir = (dirLen2 > 1e-10) ? (dir * inversesqrt(dirLen2)) : vec2(1.0, 0.0);
+
+    float aniso = clamp(len * u_scale_params.x, 0.0, 1.0);
+    float stretch = 1.0 / max(abs(normDir.x), abs(normDir.y));
+    vec2  scale = vec2(
+        1.0 + (stretch - 1.0) * aniso,
+        1.0 - 0.5 * aniso
+    );
+
+    float sharp = clamp(u_scale_params.y, 0.0, 1.0);
+    float lob = 0.5 - 0.29 * aniso * sharp;
+    float clp = 1.0 / max(lob, 0.20);
+
+    /* Rotate & anisotropically scale tap offsets into edge-aligned frame. */
+    vec2 offsets[12] = vec2[12](
+        vec2( 0.0, -1.0), vec2( 1.0, -1.0),
+        vec2(-1.0,  0.0), vec2( 0.0,  0.0), vec2( 1.0,  0.0), vec2( 2.0,  0.0),
+        vec2(-1.0,  1.0), vec2( 0.0,  1.0), vec2( 1.0,  1.0), vec2( 2.0,  1.0),
+        vec2( 0.0,  2.0), vec2( 1.0,  2.0)
+    );
+    vec3 colors[12] = vec3[12](
+        cB, cC, cE, cF, cG, cH, cI, cJ, cK, cL, cN, cO
+    );
+
+    vec3  accColor = vec3(0.0);
+    float accWeight = 0.0;
+    for (int i = 0; i < 12; ++i) {
+        vec2 d = offsets[i] - f;
+        vec2 r = vec2(
+            d.x * normDir.x + d.y * normDir.y,
+           -d.x * normDir.y + d.y * normDir.x
+        ) * scale;
+        float w = easuWeight(dot(r, r), lob, clp);
+        accColor  += colors[i] * w;
+        accWeight += w;
+    }
+
+    /* Safe normalization with bilinear fallback if weight sum ever approaches zero. */
+    vec3 bilinear = mix(mix(cF, cG, f.x), mix(cJ, cK, f.x), f.y);
+    vec3 result = (abs(accWeight) > 1e-5) ? (accColor / accWeight) : bilinear;
+
+    /* Strict 2x2 neighborhood anti-ringing clamp -> mathematically ZERO ringing overshoot! */
+    vec3 min4 = min(min(cF, cG), min(cJ, cK));
+    vec3 max4 = max(max(cF, cG), max(cJ, cK));
+    return clamp(result, min4, max4);
+}
+
+/* =========================================================================
+ * Stage D: Industrial Cinema-Steel Border Framing (Zero Video Overlap!)
+ * ========================================================================= */
+
+float spatialHash(ivec2 p) {
+    uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return float(h ^ (h >> 16u)) * (1.0 / 4294967295.0);
+}
+
+vec3 evalCinemaBorder(ivec2 px, ivec4 canvas, ivec4 dest, bool cinemaSteel, float dimFactor) {
+    if (!cinemaSteel) {
+        return vec3(0.0);
+    }
+
+    int destRight  = dest.x + dest.z;
+    int destBottom = dest.y + dest.w;
+    int canvasRight  = canvas.x + canvas.z;
+    int canvasBottom = canvas.y + canvas.w;
+
+    bool inLeftWing  = (px.x < dest.x);
+    bool inRightWing = (px.x >= destRight);
+    bool inSideWing  = inLeftWing || inRightWing;
+
+    int bevelW     = max(int(round(u_border_geom.x)), 2);
+    int railH      = max(int(round(u_border_geom.y)), 2);
+    int railInsetY = max(int(round(u_border_geom.z)), 2);
+
+    vec3 bgCol     = u_border_bg.rgb;
+    vec3 bevelCol  = u_border_bevel.rgb;
+    vec3 accentCol = u_border_accent.rgb;
+
+    /* Subtle horizontal brushed-steel micro-grain (deterministic, zero flicker). */
+    float brushLine = (spatialHash(ivec2(px.x / 16, px.y)) - 0.5) * 0.010;
+    float fineGrain = (spatialHash(px) - 0.5) * 0.004;
+
+    if (inSideWing) {
+        int distToVideo = inLeftWing ? (dest.x - 1 - px.x) : (px.x - destRight);
+        int wingW = inLeftWing ? (dest.x - canvas.x) : (canvasRight - destRight);
+
+        /* Recessed industrial seam bevel strictly outside video rect (0px overlap). */
+        if (distToVideo < bevelW) {
+            float t = float(distToVideo) / float(max(bevelW, 1));
+            vec3 c = mix(bevelCol * 0.72, bevelCol * 1.05, t);
+            return clamp(c * dimFactor, 0.0, 1.0);
+        }
+
+        /* Subtle vertical gradient fading darker toward outer screen edge. */
+        float wingFrac = clamp(float(distToVideo) / float(max(wingW, 1)), 0.0, 1.0);
+        vec3 col = bgCol * mix(1.05, 0.75, wingFrac) + vec3(brushLine + fineGrain);
+
+        /* Top & bottom oxblood industrial trim rails spanning ONLY side wings. */
+        int topRailY0 = canvas.y + railInsetY;
+        int topRailY1 = topRailY0 + railH;
+        int botRailY1 = canvasBottom - railInsetY;
+        int botRailY0 = botRailY1 - railH;
+        if ((px.y >= topRailY0 && px.y < topRailY1) ||
+            (px.y >= botRailY0 && px.y < botRailY1)) {
+            col = accentCol + vec3(fineGrain * 0.5);
+        } else {
+            /* Subtle riveted panel rib lines for ultrawide (21:9 / 32:9) wings. */
+            int ribStep = max(canvas.w / 6, 48);
+            int relY = px.y - canvas.y;
+            if (wingW > bevelW * 8 && (distToVideo == bevelW + 10) && ((relY % ribStep) < 3)) {
+                col = mix(col, bevelCol, 0.45);
+            }
+        }
+        return clamp(col * dimFactor, 0.0, 1.0);
+    }
+
+    /* Top/bottom matte regions for letterboxed streams (320x144 / 320x176). */
+    int distY = (px.y < dest.y) ? (dest.y - 1 - px.y) : (px.y - destBottom);
+    if (distY < max(bevelW / 2, 1)) {
+        return clamp(bevelCol * 0.55 * dimFactor, 0.0, 1.0);
+    }
+    vec3 matte = bgCol * 0.55 + vec3(fineGrain * 0.5);
+    return clamp(matte * dimFactor, 0.0, 1.0);
+}
+
+/* =========================================================================
+ * Main Entry
+ * ========================================================================= */
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    uint passMode = u_out_dims.z;
+    uint flags    = u_out_dims.w;
+
+    if (passMode == PASS_DEBLOCK) {
+        if (px.x >= int(u_src_crop.z) || px.y >= int(u_src_crop.w)) {
+            return;
+        }
+        bool isRemaster = (flags & FLAG_REMASTER) != 0u;
+        vec3 rgb = isRemaster ? deblockPixel(px) : loadRawActive(px);
+        imageStore(u_output, px, vec4(rgb, 1.0));
+        return;
+    }
+
+    if (px.x >= int(u_out_dims.x) || px.y >= int(u_out_dims.y)) {
+        return;
+    }
+
+    bool isRemaster     = (flags & FLAG_REMASTER) != 0u;
+    bool cinemaBorder   = (flags & FLAG_CINEMA_BORDER) != 0u;
+    bool fadeCoupling   = (flags & FLAG_FADE_COUPLING) != 0u;
+    bool useDither      = (flags & FLAG_OUTPUT_DITHER) != 0u;
+
+    /* Outside aspect canvas -> pure black outer pillarbox/letterbox. */
+    bool inCanvas = (px.x >= u_canvas_rect.x) &&
+                    (px.x <  u_canvas_rect.x + u_canvas_rect.z) &&
+                    (px.y >= u_canvas_rect.y) &&
+                    (px.y <  u_canvas_rect.y + u_canvas_rect.w);
+    if (!inCanvas) {
+        imageStore(u_output, px, vec4(0.0, 0.0, 0.0, 1.0));
+        return;
+    }
+
+    bool inVideo = (px.x >= u_dest_rect.x) &&
+                   (px.x <  u_dest_rect.x + u_dest_rect.z) &&
+                   (px.y >= u_dest_rect.y) &&
+                   (px.y <  u_dest_rect.y + u_dest_rect.w);
+
+    vec3 outRgb;
+    if (inVideo) {
+        float u = ((float(px.x) + 0.5) - float(u_dest_rect.x)) / float(max(u_dest_rect.z, 1));
+        float v = ((float(px.y) + 0.5) - float(u_dest_rect.y)) / float(max(u_dest_rect.w, 1));
+        if (!isRemaster) {
+            /* Original path: bit-faithful nearest native MDEC pixel. */
+            ivec2 srcP = ivec2(floor(u * float(u_src_crop.z)), floor(v * float(u_src_crop.w)));
+            outRgb = loadRawActive(srcP);
+        } else {
+            vec2 srcPos = vec2(u * float(u_src_crop.z), v * float(u_src_crop.w)) - vec2(0.5);
+            outRgb = upscaleEasuLanczos(srcPos, passMode);
+            if (useDither) {
+                float d = (spatialHash(px + ivec2(int(u_border_geom.w) * 13, 0)) - 0.5) * (1.0 / 255.0);
+                outRgb = clamp(outRgb + vec3(d), 0.0, 1.0);
+            }
+        }
+    } else {
+        float fadeLvl = clamp(u_scale_params.z, 0.0, 1.0);
+        float dim = clamp(u_scale_params.w, 0.0, 1.5) * (fadeCoupling ? mix(0.15, 1.0, fadeLvl) : 1.0);
+        outRgb = evalCinemaBorder(px, u_canvas_rect, u_dest_rect, isRemaster && cinemaBorder, dim);
+    }
+
+    imageStore(u_output, px, vec4(clamp(outRgb, 0.0, 1.0), 1.0));
+}
