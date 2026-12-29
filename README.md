@@ -1,4 +1,4 @@
-# Thrill Kill Enhanced
+# Thrill Kill Remastered
 
 > [Visit my Patreon](https://www.patreon.com/cw/Meathax) for updates on my projects! Your support keeps these ports coming!
 >
