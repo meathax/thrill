@@ -39,7 +39,7 @@
         {"label": "Original", "set": {"presentation": "\"original\""}},
         {"label": "Remaster", "set": {"presentation": "\"remaster\""}}
       ],
-      "defaults": {"presentation": "\"original\""}
+      "defaults": {"presentation": "\"remaster\""}
     },
     {
       "id": "internal_scale",
@@ -70,7 +70,7 @@
         {"label": "NVIDIA DLAA", "set": {"graphics/upscaler": "\"dlaa\""}},
         {"label": "AMD FSR", "set": {"graphics/upscaler": "\"fsr\""}}
       ],
-      "defaults": {"graphics/upscaler": "\"fsr1\""}
+      "defaults": {"graphics/upscaler": "\"dlss\""}
     },
     {
       "id": "upscaler_quality",
@@ -96,7 +96,7 @@
         {"label": "FXAA", "set": {"graphics/anti_aliasing": "\"fxaa\""}},
         {"label": "FXAA High", "set": {"graphics/anti_aliasing": "\"msaa_4x\""}}
       ],
-      "defaults": {"graphics/anti_aliasing": "\"off\""}
+      "defaults": {"graphics/anti_aliasing": "\"fxaa\""}
     },
     {
       "id": "lighting",
@@ -129,7 +129,7 @@
         {"label": "Original", "set": {"graphics/gore": "\"original\""}},
         {"label": "Ultra Gore", "set": {"graphics/gore": "\"ultra_gore\""}}
       ],
-      "defaults": {"graphics/gore": "\"original\""}
+      "defaults": {"graphics/gore": "\"ultra_gore\""}
     },
     {
       "id": "ambient_occlusion",
@@ -141,7 +141,7 @@
         {"label": "High", "set": {"graphics/ambient_occlusion": "\"high\""}},
         {"label": "Ultra", "set": {"graphics/ambient_occlusion": "\"ultra\""}}
       ],
-      "defaults": {"graphics/ambient_occlusion": "\"high\""},
+      "defaults": {"graphics/ambient_occlusion": "\"ultra\""},
       "when": {"presentation": "\"remaster\""},
       "advanced": true
     },
@@ -192,7 +192,7 @@
         {"label": "Windowed", "set": {"display/window_mode": "\"windowed\""}},
         {"label": "Borderless Fullscreen", "set": {"display/window_mode": "\"borderless\""}}
       ],
-      "defaults": {"display/window_mode": "\"windowed\""}
+      "defaults": {"display/window_mode": "\"borderless\""}
     },
     {
       "id": "aspect",
@@ -206,7 +206,7 @@
         {"label": "32:9", "set": {"display/aspect_mode": "\"32:9\""}},
         {"label": "Fit to Display", "set": {"display/aspect_mode": "\"fit\""}}
       ],
-      "defaults": {"display/aspect_mode": "\"4:3\""}
+      "defaults": {"display/aspect_mode": "\"16:9\""}
     },
     {
       "id": "hdr",

@@ -35,14 +35,14 @@ extern "C" {
 /* Sentinel for automatic / OS-centered window position. */
 #define TK_WINDOW_POS_AUTO              (-2147483647 - 1)
 
-/* Configurable aspect default: 4:3 until Section 08 16:9 validation passes. */
+/* What a player without a settings file starts with (the user's choice, 29 Dec 2026). */
 #ifndef TK_SETTINGS_DEFAULT_ASPECT_MODE
-#define TK_SETTINGS_DEFAULT_ASPECT_MODE TK_ASPECT_ORIGINAL_4_3
+#define TK_SETTINGS_DEFAULT_ASPECT_MODE TK_ASPECT_ENHANCED_16_9
 #endif
 
-/* Default presentation: Original (recovery & baseline path per remaster.md). */
+/* Safe start goes back to Original by itself (tk_settings_apply_safe_start). */
 #ifndef TK_SETTINGS_DEFAULT_PRESENTATION
-#define TK_SETTINGS_DEFAULT_PRESENTATION TK_PRESENTATION_ORIGINAL
+#define TK_SETTINGS_DEFAULT_PRESENTATION TK_PRESENTATION_REMASTER
 #endif
 
 /* Strictly two presentation choices per remaster.md (never a 3rd preset). */

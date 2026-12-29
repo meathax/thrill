@@ -858,6 +858,22 @@ struct ProviderState {
     std::vector<PsxPresentationMaterial> out_materials;
     std::vector<PsxPresentationSample> scratch_samples;
 
+    /* What out_triangles and out_materials were made from by emit_screen_list. From one
+     * in-between picture to the next only corners move; everything else is kept. */
+    struct ListKey {
+        const SnapshotRecord *rec = nullptr;
+        uint64_t serial = 0, captured_ns = 0, tex_ver = 0;
+        int display_x = 0, display_y = 0;
+        uint8_t filter = 0;
+        bool wide = false, persp = false, dither = false;
+        bool operator==(const ListKey &o) const {
+            return rec == o.rec && serial == o.serial && captured_ns == o.captured_ns && tex_ver == o.tex_ver &&
+                   display_x == o.display_x && display_y == o.display_y && filter == o.filter &&
+                   wide == o.wide && persp == o.persp && dither == o.dither;
+        }
+    } list_key;                         /* rec is null when they hold something else */
+    std::vector<uint8_t> list_cover;    /* per primitive: drawn as a full-width cover */
+
     /* Last emitted sample deduplication (prevents counting identical samples as unique). */
     uint64_t last_emitted_pair_serial = 0;
     int64_t last_emitted_alpha_q = -1;
@@ -1471,15 +1487,29 @@ bool emit_discrete_2d_packet(ProviderState &st,
 /* Redraws the newest game frame's own draw list, corners eased from where they
  * were one game frame earlier. Order, HUD, floor and effects are the game's. */
 bool emit_screen_list(ProviderState &st, const SnapshotRecord &ns, const SnapshotRecord *os, double alpha,
-                      bool wide_active, int display_x, int display_y, uint64_t tex_ver, uint8_t filter) {
+                      bool wide_active, int display_x, int display_y, uint64_t tex_ver, uint8_t filter,
+                      bool may_keep = true) {
     PsxPresentationWideLayout wide = ns.wide_layout;
     if (!wide_active) wide = {};
     const int base_x = wide_active ? wide.native_x : display_x;
     const double shift_x = wide_active && os ? (os->wide_layout.view_shift - ns.wide_layout.view_shift) * (1.0 - alpha) : 0.0;
     const bool allow_persp = st.perspective_uv.load(std::memory_order_acquire);
     const bool allow_dither = st.allow_dither.load(std::memory_order_acquire);
+    ProviderState::ListKey key;
+    key.rec = &ns; key.serial = ns.serial; key.captured_ns = ns.capture_time_ns; key.tex_ver = tex_ver;
+    key.display_x = display_x; key.display_y = display_y; key.filter = filter;
+    key.wide = wide_active; key.persp = allow_persp; key.dither = allow_dither;
+    const size_t prims = ns.screen.size() + ns.overlay.size();
+    const bool keep = may_keep && st.list_key.rec && st.list_key == key && st.list_cover.size() == prims;
+    if (!keep) {
+        st.list_key = {};
+        st.out_triangles.clear();
+        st.out_materials.clear();
+        st.list_cover.assign(prims, 0u);
+    }
+    size_t at = 0;                      /* keep: the triangle whose corners come next */
     int phase = 0;
-    for (size_t i = 0; i < ns.screen.size() + ns.overlay.size(); ++i) {
+    for (size_t i = 0; i < prims; ++i) {
         const TkScreenPrim &p = i < ns.screen.size() ? ns.screen[i] : ns.overlay[i - ns.screen.size()];
         psx_presentation_wide_phase_note(&phase, p.op);
         const int backdrop = psx_presentation_wide_backdrop(&wide, &p.wide, phase, p.op);
@@ -1503,6 +1533,30 @@ bool emit_screen_list(ProviderState &st, const SnapshotRecord &ns, const Snapsho
         if (wide_active) for (int c = 0; c < p.n; ++c)
             x[c] = cover ? (x[c] - cover_left) * wide.width / cover_width
                          : psx_presentation_wide_x(&wide, &p.wide, backdrop, x[c]) + (p.wide.cancel_view_shift ? 0.0 : shift_x);
+        if (p.clip[2] < p.clip[0] || p.clip[3] < p.clip[1]) continue;
+        if (p.n == 2) {
+            const bool steep = std::fabs(y[1] - y[0]) > std::fabs(x[1] - x[0]);
+            x[2] = x[0] + steep; x[3] = x[1] + steep;
+            y[2] = y[0] + !steep; y[3] = y[1] + !steep;
+        }
+        const int tris = p.n == 3 ? 1 : 2;
+
+        if (keep) {
+            bool same = cover == (st.list_cover[i] != 0u) && at + tris <= st.out_triangles.size();
+            for (int k = 0; same && k < tris + 2; ++k)
+                same = std::fabs(x[k]) <= 1e7 && std::fabs(y[k]) <= 1e7 && (!p.persp || std::isfinite(z[k]));
+            if (!same)                  /* another material, or not drawable: from the start */
+                return emit_screen_list(st, ns, os, alpha, wide_active, display_x, display_y, tex_ver, filter, false);
+            for (int t = 0; t < tris; ++t, ++at)
+                for (int c = 0; c < 3; ++c) {
+                    PsxPresentationDrawVertex &v = st.out_triangles[at].vertices[c];
+                    v.x = x[t + c];
+                    v.y = y[t + c];
+                    if (p.persp) v.reciprocal_z = 1.0 / std::max(1.0, z[t + c]);
+                }
+            continue;
+        }
+        st.list_cover[i] = cover;
 
         PsxPresentationMaterial m{};
         m.flags = allow_dither ? p.flags : (p.flags & ~static_cast<uint32_t>(PSX_PRESENTATION_DITHER));
@@ -1515,16 +1569,9 @@ bool emit_screen_list(ProviderState &st, const SnapshotRecord &ns, const Snapsho
         m.clip[1] = clamp_i16(p.clip[1] + display_y, 0, kVramH - 1);
         m.clip[2] = clamp_i16(p.clip[2] + base_x, 0, kVramW - 1);
         m.clip[3] = clamp_i16(p.clip[3] + display_y, 0, kVramH - 1);
-        if (p.clip[2] < p.clip[0] || p.clip[3] < p.clip[1]) continue;
         /* Sprites, HUD and untracked packets stay sharp under the stable filter. */
         const uint8_t use_filter = filter == 2u && !p.persp && !p.precise ? 0u : filter;
 
-        if (p.n == 2) {
-            const bool steep = std::fabs(y[1] - y[0]) > std::fabs(x[1] - x[0]);
-            x[2] = x[0] + steep; x[3] = x[1] + steep;
-            y[2] = y[0] + !steep; y[3] = y[1] + !steep;
-        }
-        const int tris = p.n == 3 ? 1 : 2;
         for (int t = 0; t < tris; ++t) {
             int us[3], vs[3], xs[3], ys[3], lim[4] = {0, 0, 255, 255};
             for (int c = 0; c < 3; ++c) {
@@ -1562,6 +1609,7 @@ bool emit_screen_list(ProviderState &st, const SnapshotRecord &ns, const Snapsho
             if (!append_triangle_checked(st.out_triangles, tri)) return false;
         }
     }
+    st.list_key = key;
     return true;
 }
 
@@ -1575,8 +1623,6 @@ bool build_sample_internal(ProviderState &st,
                            int display_h,
                            TkPresBuildResult &res) {
     res = {};
-    st.out_triangles.clear();
-    st.out_materials.clear();
 
     if (!std::isfinite(pair_alpha)) pair_alpha = 1.0;
     pair_alpha = clamp01(pair_alpha);
@@ -1608,6 +1654,11 @@ bool build_sample_internal(ProviderState &st,
     }
 
     const SnapshotRecord &ns = new_slot->snap;
+    if (!ns.live) {                     /* a live one is cleared, or kept, by emit_screen_list */
+        st.list_key = {};
+        st.out_triangles.clear();
+        st.out_materials.clear();
+    }
     const SnapshotRecord *os = (disc == TK_PRES_DISC_NONE && old_slot) ? &old_slot->snap : nullptr;
     const bool snapped = (disc != TK_PRES_DISC_NONE) || (os == nullptr);
     const double eff_alpha = snapped ? 1.0 : pair_alpha;

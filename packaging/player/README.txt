@@ -58,8 +58,12 @@ time to open or close the Thrill Kill PC Settings menu.
 Toggle live at any time in PC Settings -> Graphics -> Presentation (or press
 the Quick Switch hotkey, default `F6`):
   - Original : Authentic PlayStation 1 presentation.
-  - Remaster : Native-resolution rendering with the new lighting,
+  - Remaster : Default - native-resolution rendering with the new lighting,
                PBR material, shadow, and atmosphere pipeline.
+
+The game starts in Borderless Fullscreen at 16:9 with the Remaster, Effects
+Quality on Ultra, HD textures and HUD, Ultra Gore, FXAA, an uncapped frame rate
+and NVIDIA DLSS (Quality). Without an RTX card AMD FSR 1.0 takes its place.
 
 Switching happens atomically on frame boundaries with zero guest divergence.
 

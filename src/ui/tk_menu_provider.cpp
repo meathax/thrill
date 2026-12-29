@@ -499,10 +499,10 @@ struct Fx {
 constexpr Fx kFxPresets[] = {
     { TK_DYN_LIGHT_OFF,         TK_AO_OFF,    TK_REFL_OFF,       TK_VOL_FOG_OFF,          0,  0 },
     { TK_DYN_LIGHT_ENHANCED,    TK_AO_MEDIUM, TK_REFL_WET_SHEEN, TK_VOL_FOG_SUBTLE,      25, 35 },
-    { TK_DYN_LIGHT_NEXTGEN_PBR, TK_AO_HIGH,   TK_REFL_SSR_FULL,  TK_VOL_FOG_ATMOSPHERIC, 40, 35 },   /* the defaults */
-    { TK_DYN_LIGHT_NEXTGEN_PBR, TK_AO_ULTRA,  TK_REFL_SSR_FULL,  TK_VOL_FOG_ATMOSPHERIC, 40, 35 },
+    { TK_DYN_LIGHT_NEXTGEN_PBR, TK_AO_HIGH,   TK_REFL_SSR_FULL,  TK_VOL_FOG_ATMOSPHERIC, 40, 35 },
+    { TK_DYN_LIGHT_NEXTGEN_PBR, TK_AO_ULTRA,  TK_REFL_SSR_FULL,  TK_VOL_FOG_ATMOSPHERIC, 40, 35 },   /* the defaults */
 };
-constexpr int kFxCustom = 4, kFxStandard = 2;
+constexpr int kFxCustom = 4, kFxStandard = 3;
 
 Fx fx_of(const TkGraphicsSettings &g) {
     return { static_cast<int>(g.dynamic_lighting), static_cast<int>(g.ambient_occlusion), static_cast<int>(g.reflections),

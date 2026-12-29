@@ -27,7 +27,7 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 
 ## Key features
 
-- **Original or Remaster** - switch between the 1998 picture and the new one at any moment with `F6`. The fight underneath stays the same.
+- **Original or Remaster** - switch between the 1998 picture and the new one at any moment with `F6`. The fight underneath stays the same. The game starts with the remaster in full screen at 16:9.
 - **Path tracing** - torches, furnaces and lamps light the arena and the fighters, with real shadows, wet floors and smoke. Lighter lighting modes are there for slower graphics cards.
 - **Ultra Gore** - blood sprays, runs, pools and stays on walls, floors and fighters between rounds. Beatings open wounds, and organs, bones and flesh fly. Original gore is one setting away.
 - **Rebuilt kills** - every fighter's kills have their own frame-by-frame gore, and an earned kill erupts in fire and lightning before it starts.

@@ -242,7 +242,7 @@ static const TkSettingMeta k_settings_meta[] = {
         "display.window_mode", "display", "window_mode",
         "Window Mode", "Windowed or Borderless Fullscreen desktop output.",
         TK_PAGE_DISPLAY, TK_SETTING_TYPE_ENUM, TK_FIELD(display.window_mode),
-        0.0, 1.0, 1.0, (double)TK_WINDOW_WINDOWED, NULL,
+        0.0, 1.0, 1.0, (double)TK_WINDOW_BORDERLESS, NULL,
         k_enum_window_mode, TK_ARRAY_LEN(k_enum_window_mode),
         1u, false, false, true
     },
@@ -444,7 +444,7 @@ static const TkSettingMeta k_settings_meta[] = {
         "graphics.anti_aliasing", "graphics", "anti_aliasing",
         "Anti-Aliasing", "Edge smoothing method for 3D geometry.",
         TK_PAGE_GRAPHICS, TK_SETTING_TYPE_ENUM, TK_FIELD(graphics.anti_aliasing),
-        0.0, 3.0, 1.0, (double)TK_AA_OFF, NULL,
+        0.0, 3.0, 1.0, (double)TK_AA_FXAA, NULL,
         k_enum_anti_aliasing, TK_ARRAY_LEN(k_enum_anti_aliasing),
         1u, false, true, false
     },
@@ -480,7 +480,7 @@ static const TkSettingMeta k_settings_meta[] = {
         "graphics.upscaler", "graphics", "upscaler",
         "Upscaler", "NVIDIA DLSS, NVIDIA DLAA or AMD FSR in the full lighting; AMD FSR 1.0 enlarges the finished picture.",
         TK_PAGE_GRAPHICS, TK_SETTING_TYPE_ENUM, TK_FIELD(graphics.upscaler),
-        0.0, (double)TK_UPSCALER_FSR, 1.0, (double)TK_UPSCALER_FSR1, NULL,
+        0.0, (double)TK_UPSCALER_FSR, 1.0, (double)TK_UPSCALER_DLSS, NULL,
         k_enum_upscaler, TK_ARRAY_LEN(k_enum_upscaler),
         1u, false, true, false
     },
@@ -503,7 +503,7 @@ static const TkSettingMeta k_settings_meta[] = {
         "graphics.ambient_occlusion", "graphics", "ambient_occlusion",
         "Contact Shadows (GTAO)", "Screen-space horizon ambient occlusion and indirect bounce shading in Remaster mode.",
         TK_PAGE_GRAPHICS, TK_SETTING_TYPE_ENUM, TK_FIELD(graphics.ambient_occlusion),
-        0.0, 3.0, 1.0, (double)TK_AO_HIGH, NULL,
+        0.0, 3.0, 1.0, (double)TK_AO_ULTRA, NULL,
         k_enum_ao_quality, TK_ARRAY_LEN(k_enum_ao_quality),
         1u, false, true, false
     },
@@ -526,7 +526,7 @@ static const TkSettingMeta k_settings_meta[] = {
         "graphics.gore", "graphics", "gore",
         "Gore", "Ultra Gore adds directional spray, wet surfaces and spatial sound on confirmed hits. The game's BLOOD option still decides whether blood appears.",
         TK_PAGE_GRAPHICS, TK_SETTING_TYPE_ENUM, TK_FIELD(graphics.gore),
-        0.0, 1.0, 1.0, (double)TK_GORE_ORIGINAL, NULL,
+        0.0, 1.0, 1.0, (double)TK_GORE_ULTRA, NULL,
         k_enum_gore_mode, TK_ARRAY_LEN(k_enum_gore_mode),
         1u, false, true, false
     },
@@ -997,7 +997,7 @@ void tk_settings_init_defaults(TkSettings *s) {
 
     /* 1. Display */
     s->display.monitor_index        = 0;
-    s->display.window_mode          = TK_WINDOW_WINDOWED;
+    s->display.window_mode          = TK_WINDOW_BORDERLESS;
     s->display.window_width         = 1280;
     s->display.window_height        = 720;
     s->display.window_x             = TK_WINDOW_POS_AUTO;
@@ -1026,18 +1026,18 @@ void tk_settings_init_defaults(TkSettings *s) {
     s->graphics.internal_scale        = 2;
     s->graphics.texture_filter        = TK_TEX_FILTER_SHARP_3D;
     s->graphics.anisotropic_filtering = 16;
-    s->graphics.anti_aliasing         = TK_AA_OFF;
+    s->graphics.anti_aliasing         = TK_AA_FXAA;
     s->graphics.pgxp_stabilize        = true;
     s->graphics.perspective_correct   = true;
     s->graphics.pgxp_depth_buffer     = true;
     s->graphics.dithering             = false;
-    s->graphics.upscaler              = TK_UPSCALER_FSR1;
+    s->graphics.upscaler              = TK_UPSCALER_DLSS;   /* without an RTX card FSR 1.0 does the work */
     s->graphics.upscaler_quality      = TK_UPSCALER_QUALITY;
     s->graphics.sharpening            = 35;
-    s->graphics.ambient_occlusion     = TK_AO_HIGH;
+    s->graphics.ambient_occlusion     = TK_AO_ULTRA;
     s->graphics.dynamic_lighting      = TK_DYN_LIGHT_NEXTGEN_PBR;
     s->graphics.path_tracing          = false;
-    s->graphics.gore                  = TK_GORE_ORIGINAL;
+    s->graphics.gore                  = TK_GORE_ULTRA;
     s->graphics.hud_remaster          = true;
     s->graphics.reflections           = TK_REFL_SSR_FULL;
     s->graphics.volumetric_fog        = TK_VOL_FOG_ATMOSPHERIC;
@@ -2578,7 +2578,7 @@ bool tk_settings_deserialize(const char *text,
         return false;
     }
 
-    /* Always guarantee a clean safe baseline (presentation = "original") even if parsing fails. */
+    /* Always guarantee a clean baseline (the defaults) even if parsing fails. */
     tk_settings_init_defaults(out_settings);
 
     /* Reject embedded NUL bytes or binary control garbage immediately. */
