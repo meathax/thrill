@@ -35,7 +35,7 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 - **Unlocked frame rates** - 60 to 240 FPS, a custom cap or uncapped, without changing the speed of the game.
 - **NVIDIA DLSS and DLAA, AMD FSR** - plus internal resolution up to 8x, HDR output and CRT filters.
 - **Four players on one PC** - Xbox, PlayStation and Nintendo controllers with matching button prompts, or the keyboard. Buttons can be remapped for every player.
-- **Online play** - two to four players with rollback, by room code or from the list on your own network. The computer fills empty places. So far tested on one PC only.
+- **Online play** - two to four players with rollback, by room code or from the list on your own network. The computer fills empty places.
 - **PC saves** - three save slots, auto-save and backups instead of memory card screens. An old memory card is taken over.
 - **PC Settings in the game** - `F1`, `Select + Start` or `L3 + R3` opens every option.
 - **Enhanced Sound** - the game's own voices, music and effects, rendered in better quality.
