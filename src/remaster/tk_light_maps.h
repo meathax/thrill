@@ -5,6 +5,8 @@
  * skin, emission; KEY_d.png the painted light to take out (128 = none).
  * KEY_a.png, where there is one, is the bare surface itself: complete, evenly
  * lit, with what it reflects (rgb), at a size of its own.
+ * Small packs: KEY_n.png is a WebP that holds n, m and d as nine grey planes
+ * under each other; KEY_d.png is there only where it has openings.
  */
 #ifndef TK_LIGHT_MAPS_H
 #define TK_LIGHT_MAPS_H

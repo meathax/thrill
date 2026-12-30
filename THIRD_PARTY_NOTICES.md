@@ -67,7 +67,7 @@ No font file is shipped for them.
 | Component | Upstream / Copyright | Version / Pin | License |
 |---|---|---|---|
 | **OpenBIOS** (`openbios.bin`) | PCSX-Redux (`grumpycoders/pcsx-redux`), `nugget#418`, `uC-sdk`; Copyright (c) 2019 PCSX-Redux authors | `pcsx-redux` `55fbf04683` + `nugget` `8dba278a36` + `uC-sdk` `69e0687182` | **MIT** (+ permissive `uC-sdk` notices; `OpenBIOS.LICENSE` ships alongside `openbios.bin`) |
-| **libchdr** (+ bundled decompressors) | Romain Tisserand (`rtissera/libchdr`) & contributors | `6cde5348eb118da3baf94f75a69577a005a484fd` | **BSD-3-Clause** (libchdr); **BSD-3-Clause** (Zstandard 1.5.7 selected from dual BSD-3-Clause/GPL-2.0); **MIT** (miniz 3.1.1); **Public Domain** (LZMA SDK 25.01) |
+| **libchdr** (+ bundled decompressors) | Romain Tisserand (`rtissera/libchdr`) & contributors | `6cde5348eb118da3baf94f75a69577a005a484fd` | **BSD-3-Clause** (libchdr); **BSD-3-Clause** (Zstandard 1.5.7 selected from dual BSD-3-Clause/GPL-2.0); **MIT** (miniz 3.1.1); **Public Domain** (LZMA SDK 25.01, whose decoder `ThrillKill.exe` also uses to unpack its kit, `host/lzma/`) |
 | **SDL3** | Sam Lantinga & contributors (`libsdl-org/SDL`); Copyright (C) 1997–2026 Sam Lantinga | `3.4.10` | **Zlib License** |
 | **zlib** | Jean-loup Gailly & Mark Adler (`madler/zlib`); Copyright (C) 1995–2022 | `1.3.1` | **Zlib License** |
 | **SDL_GameControllerDB** (`gamecontrollerdb.txt`) | `mdqinc/SDL_GameControllerDB`; Copyright (C) 1997–2025 Sam Lantinga & contributors | `3fcd764d7663159540146fc2840e044938581c1e` | **Zlib License** |

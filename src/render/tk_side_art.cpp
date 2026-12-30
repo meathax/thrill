@@ -11,8 +11,7 @@
 #include <thread>
 
 /* Compiled in psxrecomp/runtime/src/psx_window_icon.cpp. */
-extern "C" unsigned char *stbi_load_from_memory(const unsigned char *buffer, int len, int *x, int *y, int *channels_in_file, int desired_channels);
-extern "C" void stbi_image_free(void *retval_from_stbi_load);
+#include "../remaster/tk_picture.h"
 
 namespace tksideart {
 namespace {
@@ -229,12 +228,10 @@ bool read(const std::string &path, bool mirrored, Room room, Picture &out) {
         raw.resize(static_cast<size_t>(size));
         if (!f.read(reinterpret_cast<char *>(raw.data()), size)) raw.clear();
     }
-    int w = 0, h = 0, channels = 0;
-    uint8_t *px = raw.empty() ? nullptr : stbi_load_from_memory(raw.data(), (int)raw.size(), &w, &h, &channels, 4);
+    int w = 0, h = 0;
+    const auto px = tkpic::load(raw.data(), raw.size(), 4, w, h);
     if (!px) return false;
-    const bool ok = w <= 8192 && h <= 4096 && fit(px, w, h, mirrored, room.w, room.h, room.across, room.down, room.smooth, out.rgba, out.w, out.h);
-    stbi_image_free(px);
-    return ok;
+    return w <= 8192 && h <= 4096 && fit(px.get(), w, h, mirrored, room.w, room.h, room.across, room.down, room.smooth, out.rgba, out.w, out.h);
 }
 
 void work() {

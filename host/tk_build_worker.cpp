@@ -7,11 +7,13 @@
 
 #include "tk_build_worker.h"
 #include "tk_disc_verify.h"
+#include "lzma/LzmaDec.h"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -22,6 +24,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <tuple>
 
 namespace fs = std::filesystem;
@@ -1551,6 +1554,92 @@ bool move_dir_patiently(const fs::path& from, const fs::path& to, DWORD patience
     return true;
 }
 
+// A small package brings the largest files of its kit as NAME.lzma. kit/packed.txt lists them, one "SHA-256 size path" a line.
+// They are unpacked where they belong and the packed ones go, the list last: what was cut off starts again. Unpacking a newer
+// package over this one brings the list back, and then its files take the place of the old ones.
+bool unpack_kit(const fs::path& root, HostLogger* logger, std::string* err) {
+    const fs::path list = root / L"packed.txt";
+    std::error_code ec;
+    if (!fs::is_regular_file(list, ec)) return true;
+    struct Item { std::string sha; uint64_t size = 0; fs::path to; std::string why; };
+    std::vector<Item> items;
+    std::string text;
+    if (!read_text_file(list, text, 1024 * 1024, err)) return false;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        std::istringstream words(line);
+        Item it;
+        std::string rel;
+        words >> it.sha >> it.size >> std::ws;
+        std::getline(words, rel);
+        it.to = (root / path_from_utf8(rel)).lexically_normal();
+        if (it.sha.size() != 64 || it.size == 0 || it.size > (512ull << 20) || rel.empty() || !is_path_within(root, it.to)) {
+            if (err) *err = "The list of packed files (kit\\packed.txt) is damaged. Unpack the package again.";
+            return false;
+        }
+        items.push_back(std::move(it));
+    }
+    const ULONGLONG start = GetTickCount64();
+    std::atomic<size_t> next{0};
+    const auto one = [](Item& it) {
+        std::error_code e;
+        fs::path packed = it.to;
+        packed += L".lzma";
+        if (!fs::is_regular_file(packed, e)) {      // done before the last run was cut off
+            if (Sha256::hash_file(it.to) != it.sha) it.why = "is missing or damaged";
+            return;
+        }
+        std::ifstream f(packed, std::ios::binary);
+        std::vector<Byte> in((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        f.close();
+        constexpr size_t kHead = LZMA_PROPS_SIZE + 8;
+        if (in.size() <= kHead) { it.why = "is damaged"; return; }
+        std::vector<Byte> out((size_t)it.size);
+        SizeT got = out.size(), used = in.size() - kHead;
+        ELzmaStatus status;
+        static const ISzAlloc heap = {[](ISzAllocPtr, size_t n) -> void* { return std::malloc(n); }, [](ISzAllocPtr, void* p) { std::free(p); }};
+        if (LzmaDecode(out.data(), &got, in.data() + kHead, &used, in.data(), LZMA_PROPS_SIZE, LZMA_FINISH_ANY, &status, &heap) != SZ_OK ||
+            got != out.size() || Sha256::hash_bytes(out.data(), out.size()) != it.sha) {
+            it.why = "is damaged";
+            return;
+        }
+        fs::path fresh = it.to;
+        fresh += L".new" + std::to_wstring(GetCurrentProcessId());
+        std::string e2;
+        if (!write_binary_file(fresh, out.data(), out.size(), &e2)) {
+            it.why = "could not be written: " + e2;
+        } else if (!MoveFileExW(fresh.c_str(), it.to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            it.why = "could not be replaced (Win32 error " + std::to_string(GetLastError()) + ")";
+        } else {
+            fs::remove(packed, e);
+            return;
+        }
+        fs::remove(fresh, e);
+    };
+    const auto work = [&] {
+        for (size_t i; (i = next.fetch_add(1)) < items.size();) {
+            try { one(items[i]); } catch (const std::exception& x) { items[i].why = std::string("could not be unpacked: ") + x.what(); }
+        }
+    };
+    {
+        std::vector<std::thread> crew;
+        const unsigned n = std::min(4u, std::max(1u, std::thread::hardware_concurrency()));
+        for (unsigned i = 1; i < n; ++i) crew.emplace_back(work);
+        work();
+        for (std::thread& t : crew) t.join();
+    }
+    for (const Item& it : items) {
+        if (it.why.empty()) continue;
+        if (err) *err = path_to_utf8(it.to.lexically_relative(root)) + " " + it.why + ". Unpack the package again, into a folder you may write to with 1 GB free";
+        return false;
+    }
+    fs::remove(list, ec);
+    if (logger) logger->log("INFO", "kit", "Unpacked " + std::to_string(items.size()) + " file(s) of the kit in " + std::to_string(GetTickCount64() - start) + " ms.");
+    return true;
+}
+
 // Names and hashes of the kit's files, without the build time that stands beside them.
 std::string kit_files_digest(const fs::path& kit_manifest_json) {
     std::string text;
@@ -2135,6 +2224,13 @@ KitProbeResult BuildWorker::probe_kit(const HostPaths& paths, HostLogger* logger
 
     const fs::path& r = k.kit_root;
     const fs::path& inst = paths.install_dir;
+    std::string unpack_err;
+    if (!unpack_kit(k.kit_root, logger, &unpack_err)) {
+        if (logger) logger->log("ERROR", "kit", unpack_err);
+        k.can_verify_and_prepare = true;
+        k.missing_summary = unpack_err;
+        return k;       // nothing of half a kit is started
+    }
 
     k.kit_manifest_json = first_existing_file({
         r / L"kit_manifest.json",

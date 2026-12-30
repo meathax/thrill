@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "../../psxrecomp/runtime/third_party/stb_image.h"   /* compiled in psx_window_icon.cpp */
+#include "tk_picture.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -62,8 +62,7 @@ private:
                 if (n > 0 && n < 64 << 20) { raw.resize((size_t)n); if (std::fread(raw.data(), 1, raw.size(), f) != raw.size()) raw.clear(); }
                 std::fclose(f);
             }
-            int c = 0;
-            if (!raw.empty()) if (unsigned char *px = stbi_load_from_memory(raw.data(), (int)raw.size(), &p.w, &p.h, &c, q.channels)) { p.d.assign(px, px + (size_t)p.w * (size_t)p.h * (size_t)q.channels); stbi_image_free(px); }
+            if (const auto px = tkpic::load(raw.data(), raw.size(), q.channels, p.w, p.h)) p.d.assign(px.get(), px.get() + (size_t)p.w * (size_t)p.h * (size_t)q.channels);
             std::lock_guard<std::mutex> l(mu_);
             done_.push_back({q.id, std::move(p)});
         }

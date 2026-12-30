@@ -105,7 +105,7 @@ index 7f37272..093c5cb 100644
  
  - **Canon audio render:** `runtime/src/spu.c` `spu_render()` — mix loop sums
 diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
-index 9432532..45f34a1 100644
+index 9432532..3725c43 100644
 --- a/runtime/CMakeLists.txt
 +++ b/runtime/CMakeLists.txt
 @@ -1040,6 +1040,31 @@ add_test(NAME sio_dualshock_config_replies_test COMMAND sio_dualshock_config_rep
@@ -140,6 +140,15 @@ index 9432532..45f34a1 100644
          # FSR 1 ([video] upscaler): EASU on an upscaling present plus RCAS,
          # flat colours exact, off byte-identical, no EASU at 1:1.
          add_test(NAME gl_fsr_test
+@@ -1379,7 +1404,7 @@ add_test(NAME sio_dualshock_config_replies_test COMMAND sio_dualshock_config_rep
+         src/hd_texture_pack.cpp)
+     target_include_directories(hd_texture_pack_test PRIVATE include)
+     find_package(Threads REQUIRED)
+-    target_link_libraries(hd_texture_pack_test PRIVATE Threads::Threads)
++    target_link_libraries(hd_texture_pack_test PRIVATE Threads::Threads psx_texture_image_decode)
+     add_test(NAME hd_texture_pack_test COMMAND hd_texture_pack_test)
+     add_executable(duckstation_texture_pack_test
+         tests/test_duckstation_texture_pack.cpp
 @@ -2663,6 +2688,9 @@ add_test(NAME sio_dualshock_config_replies_test COMMAND sio_dualshock_config_rep
      add_executable(cdrom_read_seek_time_test tests/test_cdrom_read_seek_time.c)
      target_include_directories(cdrom_read_seek_time_test PRIVATE include src)
@@ -11360,10 +11369,16 @@ index a5751ae..2262954 100644
      }
      for (int i = 0; i < UT_FR; i++) {
 diff --git a/runtime/src/hd_texture_pack.cpp b/runtime/src/hd_texture_pack.cpp
-index 9600689..8a47f7c 100644
+index 9600689..c36af33 100644
 --- a/runtime/src/hd_texture_pack.cpp
 +++ b/runtime/src/hd_texture_pack.cpp
-@@ -49,7 +49,7 @@ constexpr unsigned kUploadIndexRows =
+@@ -1,4 +1,5 @@
+ #include "hd_texture_pack.h"
++#include "texture_image_decode.h"
+ #include "texture_pack_preload.hpp"
+ 
+ #ifndef HD_TEXTURE_PACK_DISABLE_PNG_DECODE
+@@ -49,7 +50,7 @@ constexpr unsigned kUploadIndexRows =
  constexpr size_t kUploadIndexCells =
      size_t{kUploadIndexCols} * kUploadIndexRows;
  constexpr size_t kVramWords = size_t{kVramWidth} * kVramHeight;
@@ -11372,7 +11387,7 @@ index 9600689..8a47f7c 100644
  constexpr uint32_t kTrackingStateMagic = 0x31544448u; /* "HDT1" LE */
  constexpr uint32_t kTrackingStateVersion = 1;
  constexpr size_t kTrackingStateHeaderBytes = 24;
-@@ -59,7 +59,8 @@ constexpr size_t kMaxTrackingStateBytes = size_t{8} * 1024 * 1024;
+@@ -59,7 +60,8 @@ constexpr size_t kMaxTrackingStateBytes = size_t{8} * 1024 * 1024;
  constexpr uint32_t kMaxTrackingStateUploads = 8192;
  constexpr uint32_t kMaxTrackingStateFragments = 262144;
  #ifndef HD_TEXTURE_PACK_DISABLE_PNG_DECODE
@@ -11382,7 +11397,7 @@ index 9600689..8a47f7c 100644
  constexpr size_t kMaxPngFileBytes = size_t{64} * 1024 * 1024;
  #endif
  
-@@ -148,6 +149,21 @@ uint32_t crc_byte(uint32_t crc, uint8_t value) {
+@@ -148,6 +150,21 @@ uint32_t crc_byte(uint32_t crc, uint8_t value) {
      return crc_table()[(crc ^ value) & 0xFFu] ^ (crc >> 8);
  }
  
@@ -11404,7 +11419,7 @@ index 9600689..8a47f7c 100644
  struct Rect {
      unsigned x = 0;
      unsigned y = 0;
-@@ -303,6 +319,9 @@ struct Upload {
+@@ -303,6 +320,9 @@ struct Upload {
      std::vector<Fragment> fragments;
      /* Runtime-only broad-phase membership; never serialized. */
      std::vector<uint16_t> index_tiles;
@@ -11414,7 +11429,7 @@ index 9600689..8a47f7c 100644
  };
  
  Rect fragment_bounds(const std::vector<Fragment>& fragments) {
-@@ -493,6 +512,7 @@ struct DecodeItem {
+@@ -493,6 +513,7 @@ struct DecodeItem {
      size_t bytes = 0;
      uint64_t last_used = 0;
      bool pinned = false;   /* preloaded: never evicted */
@@ -11422,7 +11437,7 @@ index 9600689..8a47f7c 100644
  };
  
  struct DecodeCache {
-@@ -500,11 +520,10 @@ struct DecodeCache {
+@@ -500,11 +521,10 @@ struct DecodeCache {
      std::condition_variable wake;
      std::unordered_map<uint64_t, DecodeItem> items;
      std::deque<uint64_t> queue;
@@ -11435,7 +11450,7 @@ index 9600689..8a47f7c 100644
      bool stop = false;
  
      ~DecodeCache() {
-@@ -513,7 +532,8 @@ struct DecodeCache {
+@@ -513,7 +533,8 @@ struct DecodeCache {
              stop = true;
          }
          wake.notify_all();
@@ -11445,7 +11460,19 @@ index 9600689..8a47f7c 100644
      }
  };
  
-@@ -551,7 +571,8 @@ void decode_worker(DecodeCache* cache) {
+@@ -537,6 +558,11 @@ void evict_decode_cache(DecodeCache& cache, size_t incoming = 0) {
+ }
+ 
+ #ifndef HD_TEXTURE_PACK_DISABLE_PNG_DECODE
++/* By content: packs keep their .png names whatever is inside. */
++bool is_webp(const std::vector<uint8_t>& d) {
++    return d.size() >= 12 && !std::memcmp(d.data(), "RIFF", 4) && !std::memcmp(d.data() + 8, "WEBP", 4);
++}
++
+ void decode_worker(DecodeCache* cache) {
+ #ifdef _WIN32
+     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+@@ -551,7 +577,8 @@ void decode_worker(DecodeCache* cache) {
              key = cache->queue.front();
              cache->queue.pop_front();
              auto it = cache->items.find(key);
@@ -11455,7 +11482,27 @@ index 9600689..8a47f7c 100644
              it->second.state = DecodeState::Loading;
              path = it->second.path;
          }
-@@ -720,11 +741,26 @@ void fill_entry(const EntryRecord& record, HdTexturePackEntry* entry) {
+@@ -578,8 +605,18 @@ void decode_worker(DecodeCache* cache) {
+             int width = 0;
+             int height = 0;
+             int components = 0;
++            DecodedTextureImage webp;
++            std::string webp_error;
++            if (is_webp(encoded) &&
++                texture_image_decode(encoded.data(), encoded.size(), cache->budget, webp, webp_error)) {
++                decoded = std::make_shared<DecodedImage>();
++                decoded->width = webp.width;
++                decoded->height = webp.height;
++                decoded->rgba = std::move(webp.rgba);
++                bytes = decoded->rgba.size();
++            }
+             std::unique_ptr<stbi_uc, void (*)(void*)> loaded(
+-                encoded.empty() ? nullptr : stbi_load_from_memory(
++                encoded.empty() || is_webp(encoded) ? nullptr : stbi_load_from_memory(
+                     encoded.data(), static_cast<int>(encoded.size()),
+                     &width, &height, &components, 4),
+                 stbi_image_free);
+@@ -720,11 +757,26 @@ void fill_entry(const EntryRecord& record, HdTexturePackEntry* entry) {
  
  } // namespace
  
@@ -11482,7 +11529,7 @@ index 9600689..8a47f7c 100644
      uint32_t identity = 0;                       /* hd_texture_pack_identity */
      size_t replacement_file_count = 0;
      size_t ambiguous_key_count = 0;
-@@ -733,12 +769,25 @@ struct HdTexturePack {
+@@ -733,12 +785,25 @@ struct HdTexturePack {
      std::vector<Upload> uploads;
      std::array<std::vector<uint64_t>, kUploadIndexCells> upload_index;
      std::unordered_map<uint64_t, Upload*> upload_by_serial;
@@ -11508,7 +11555,7 @@ index 9600689..8a47f7c 100644
      DecodeCache decode;
  };
  
-@@ -746,8 +795,16 @@ unsigned upload_index_cell(unsigned tx, unsigned ty) {
+@@ -746,8 +811,16 @@ unsigned upload_index_cell(unsigned tx, unsigned ty) {
      return ty * kUploadIndexCols + tx;
  }
  
@@ -11525,7 +11572,7 @@ index 9600689..8a47f7c 100644
      for (auto& bucket : pack->upload_index) bucket.clear();
      pack->upload_by_serial.clear();
      for (Upload& upload : pack->uploads) upload.index_tiles.clear();
-@@ -756,6 +813,7 @@ void upload_index_clear(HdTexturePack* pack) {
+@@ -756,6 +829,7 @@ void upload_index_clear(HdTexturePack* pack) {
  void upload_index_remove(HdTexturePack* pack, Upload& upload) {
      if (!pack) return;
      for (const uint16_t tile : upload.index_tiles) {
@@ -11533,7 +11580,7 @@ index 9600689..8a47f7c 100644
          auto& bucket = pack->upload_index[tile];
          bucket.erase(std::remove(bucket.begin(), bucket.end(), upload.serial),
                       bucket.end());
-@@ -793,6 +851,7 @@ void upload_index_refresh(HdTexturePack* pack, Upload& upload) {
+@@ -793,6 +867,7 @@ void upload_index_refresh(HdTexturePack* pack, Upload& upload) {
      upload_index_add(pack, upload);
  }
  
@@ -11541,7 +11588,7 @@ index 9600689..8a47f7c 100644
  void upload_index_rebuild(HdTexturePack* pack) {
      if (!pack) return;
      for (auto& bucket : pack->upload_index) bucket.clear();
-@@ -939,6 +998,13 @@ int hd_texture_pack_create(const char* explicit_root,
+@@ -939,6 +1014,13 @@ int hd_texture_pack_create(const char* explicit_root,
          std::unordered_map<uint64_t, std::string> mappings;
          parse_hashes_ini(hashes_ini, &mappings);
          pack->logical_mapping_count = mappings.size();
@@ -11555,7 +11602,7 @@ index 9600689..8a47f7c 100644
  
          std::vector<fs::path> files;
          for (fs::directory_iterator it(replacement, ec), end; !ec && it != end;
-@@ -981,6 +1047,7 @@ int hd_texture_pack_create(const char* explicit_root,
+@@ -981,6 +1063,7 @@ int hd_texture_pack_create(const char* explicit_root,
              if (mapping != mappings.end()) record.logical_path = mapping->second;
              pack->entries.emplace(key, std::move(record));
              pack->texture_hashes.insert(static_cast<uint32_t>(key >> 32));
@@ -11563,7 +11610,7 @@ index 9600689..8a47f7c 100644
          }
          {
              /* Identity: FNV-1a over the sorted replacement keys (texture and
-@@ -1042,16 +1109,29 @@ int hd_texture_pack_has_texture(const HdTexturePack* pack, uint32_t texture_hash
+@@ -1042,16 +1125,29 @@ int hd_texture_pack_has_texture(const HdTexturePack* pack, uint32_t texture_hash
      return pack && pack->texture_hashes.count(texture_hash) ? 1 : 0;
  }
  
@@ -11597,7 +11644,7 @@ index 9600689..8a47f7c 100644
  uint32_t hd_texture_hash_clut(const uint16_t* vram,
                                size_t vram_word_count,
                                uint16_t clut_x,
-@@ -1070,6 +1150,16 @@ uint32_t hd_texture_hash_clut(const uint16_t* vram,
+@@ -1070,6 +1166,16 @@ uint32_t hd_texture_hash_clut(const uint16_t* vram,
      return hd_texture_crc32_words_le(palette.data(), count);
  }
  
@@ -11614,7 +11661,7 @@ index 9600689..8a47f7c 100644
  void hd_texture_pack_invalidate(HdTexturePack* pack,
                                  uint16_t x,
                                  uint16_t y,
-@@ -1130,6 +1220,86 @@ void hd_texture_pack_invalidate(HdTexturePack* pack,
+@@ -1130,6 +1236,86 @@ void hd_texture_pack_invalidate(HdTexturePack* pack,
      if (erased_upload) upload_index_rebuild(pack);
  }
  
@@ -11701,7 +11748,7 @@ index 9600689..8a47f7c 100644
  int hd_texture_pack_track_upload(HdTexturePack* pack,
                                   uint16_t x,
                                   uint16_t y,
-@@ -1143,7 +1313,7 @@ int hd_texture_pack_track_upload(HdTexturePack* pack,
+@@ -1143,7 +1329,7 @@ int hd_texture_pack_track_upload(HdTexturePack* pack,
      if (!pack || !words || width_words == 0 || height == 0 ||
          width_words > kVramWidth || height > kVramHeight || word_count < required)
          return 0;
@@ -11710,7 +11757,7 @@ index 9600689..8a47f7c 100644
      hd_texture_pack_invalidate(pack, x, y, width_words, height);
      Upload upload;
      upload.serial = pack->next_upload_serial++;
-@@ -1167,10 +1337,13 @@ int hd_texture_pack_track_upload(HdTexturePack* pack,
+@@ -1167,10 +1353,13 @@ int hd_texture_pack_track_upload(HdTexturePack* pack,
          pack->upload_bounds.height = bottom - pack->upload_bounds.y;
      }
      pack->uploads.push_back(std::move(upload));
@@ -11724,7 +11771,7 @@ index 9600689..8a47f7c 100644
      if (out_texture_hash) *out_texture_hash = hash;
      return 1;
  }
-@@ -1209,6 +1382,7 @@ void hd_texture_pack_reset_tracking(HdTexturePack* pack) {
+@@ -1209,6 +1398,7 @@ void hd_texture_pack_reset_tracking(HdTexturePack* pack) {
          pack->uploads.clear();
          upload_index_clear(pack);
          pack->upload_bounds = Rect{};
@@ -11732,7 +11779,7 @@ index 9600689..8a47f7c 100644
      }
  }
  
-@@ -1312,7 +1486,11 @@ int hd_texture_pack_tracking_state_load(HdTexturePack* pack,
+@@ -1312,7 +1502,11 @@ int hd_texture_pack_tracking_state_load(HdTexturePack* pack,
          if (pack) {
              pack->next_upload_serial = next_serial;
              pack->uploads.swap(uploads);
@@ -11744,7 +11791,7 @@ index 9600689..8a47f7c 100644
          }
          return 1;
      } catch (...) {
-@@ -1324,13 +1502,20 @@ size_t hd_texture_pack_tracking_upload_count(const HdTexturePack* pack) {
+@@ -1324,13 +1518,20 @@ size_t hd_texture_pack_tracking_upload_count(const HdTexturePack* pack) {
      return pack ? pack->uploads.size() : 0;
  }
  
@@ -11772,7 +11819,7 @@ index 9600689..8a47f7c 100644
      RectList wanted_list;
      query_rect_list(*query, wanted_list);
      if (wanted_list.count == 0) return HD_TEXTURE_LOOKUP_ERROR;
-@@ -1373,6 +1558,9 @@ int hd_texture_pack_match(HdTexturePack* pack,
+@@ -1373,6 +1574,9 @@ int hd_texture_pack_match(HdTexturePack* pack,
          auto record = pack->entries.find(make_key(upload.hash, palette_hash));
          if (record == pack->entries.end() && query->depth != HD_TEXTURE_DEPTH_16BPP)
              record = pack->entries.find(make_key(upload.hash, HD_TEXTURE_PALETTE_INDEXED));
@@ -11782,7 +11829,7 @@ index 9600689..8a47f7c 100644
          if (record == pack->entries.end()) continue;
          if (wanted.empty()) wanted.assign(wanted_list.begin(), wanted_list.end());
          if (!covered_by_upload(upload, wanted)) continue;
-@@ -1408,6 +1596,146 @@ int hd_texture_pack_match(HdTexturePack* pack,
+@@ -1408,6 +1612,146 @@ int hd_texture_pack_match(HdTexturePack* pack,
      return HD_TEXTURE_LOOKUP_FOUND;
  }
  
@@ -11929,7 +11976,7 @@ index 9600689..8a47f7c 100644
  int hd_texture_pack_match_draw(HdTexturePack* pack,
                                 uint16_t texpage,
                                 uint16_t clut_x,
-@@ -1479,6 +1807,21 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
+@@ -1479,6 +1823,21 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
                      work_items.emplace_back(entry.first, entry.second.replacement_path);
              }
          }
@@ -11951,7 +11998,43 @@ index 9600689..8a47f7c 100644
          std::vector<std::shared_ptr<DecodedImage>> images(work_items.size());
          std::vector<unsigned char> status(work_items.size(), tp::kPending);
          tp::Budget budget(max_bytes - r.bytes);
-@@ -1557,6 +1900,48 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
+@@ -1493,7 +1852,14 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
+             input.seekg(0);
+             if (!input.read(reinterpret_cast<char*>(encoded.data()), length)) return;
+             int width = 0, height = 0, components = 0;
+-            if (!stbi_info_from_memory(encoded.data(), static_cast<int>(encoded.size()),
++            const bool webp = is_webp(encoded);
++            TextureImageProbe probe;
++            std::string error;
++            if (webp) {
++                if (!texture_image_probe(encoded.data(), encoded.size(), per_image, probe, error)) return;
++                width = static_cast<int>(probe.width);
++                height = static_cast<int>(probe.height);
++            } else if (!stbi_info_from_memory(encoded.data(), static_cast<int>(encoded.size()),
+                                        &width, &height, &components) ||
+                 width <= 0 || height <= 0 ||
+                 static_cast<uint64_t>(width) * static_cast<uint64_t>(height) >
+@@ -1505,6 +1871,19 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
+                 tp::Budget& b; size_t n; bool keep = false;
+                 ~Reservation() { if (!keep) b.release(n); }
+             } reservation{budget, need};
++            if (webp) {
++                DecodedTextureImage pixels;
++                if (!texture_image_decode(encoded.data(), encoded.size(), need, pixels, error) ||
++                    pixels.rgba.size() != need) return;
++                auto image = std::make_shared<DecodedImage>();
++                image->width = pixels.width;
++                image->height = pixels.height;
++                image->rgba = std::move(pixels.rgba);
++                images[k] = std::move(image);
++                reservation.keep = true;
++                status[k] = tp::kLoaded;
++                return;
++            }
+             int lw = 0, lh = 0, lc = 0;
+             std::unique_ptr<stbi_uc, void (*)(void*)> loaded(
+                 stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()),
+@@ -1557,6 +1936,48 @@ int hd_texture_pack_preload(HdTexturePack* pack, size_t max_bytes, unsigned max_
  #endif
  }
  
@@ -12000,7 +12083,7 @@ index 9600689..8a47f7c 100644
  int hd_texture_pack_request_decode(HdTexturePack* pack,
                                     uint32_t texture_hash,
                                     uint32_t palette_hash) {
-@@ -1577,21 +1962,16 @@ int hd_texture_pack_request_decode(HdTexturePack* pack,
+@@ -1577,21 +1998,16 @@ int hd_texture_pack_request_decode(HdTexturePack* pack,
              found->second.last_used = ++pack->decode.tick;
              return HD_TEXTURE_LOOKUP_FOUND;
          }

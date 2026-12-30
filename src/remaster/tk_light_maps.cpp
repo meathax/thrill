@@ -12,7 +12,7 @@
 #include <thread>
 #include <unordered_map>
 
-#include "../../psxrecomp/runtime/third_party/stb_image.h"   /* compiled in psx_window_icon.cpp */
+#include "tk_picture.h"
 
 namespace tklight {
 namespace fs = std::filesystem;
@@ -30,17 +30,40 @@ struct MapLoader::Impl {
     std::atomic<bool> half{false};
     std::vector<std::thread> workers;
 
-    static bool image(const fs::path &p, int channels, int &w, int &h, std::vector<uint8_t> &out) {
+    static std::vector<char> bytes(const fs::path &p) {
         std::ifstream f(p, std::ios::binary);
-        if (!f) return false;
-        const std::vector<char> raw((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        int iw = 0, ih = 0, n = 0;
-        unsigned char *px = raw.empty() ? nullptr : stbi_load_from_memory((const unsigned char *)raw.data(), (int)raw.size(), &iw, &ih, &n, channels);
-        if (!px) return false;
-        const bool ok = iw > 0 && ih > 0 && iw <= 4096 && ih <= 4096 && (!w || (iw == w && ih == h));
-        if (ok) { w = iw; h = ih; out.assign(px, px + (size_t)iw * (size_t)ih * (size_t)channels); }
-        stbi_image_free(px);
+        return f ? std::vector<char>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()) : std::vector<char>();
+    }
+    static bool image(const std::vector<char> &raw, int channels, int &w, int &h, std::vector<uint8_t> &out) {
+        int iw = 0, ih = 0;
+        const auto px = tkpic::load(raw.data(), raw.size(), channels, iw, ih);
+        const bool ok = px && iw > 0 && ih > 0 && iw <= 4096 && ih <= 4096 && (!w || (iw == w && ih == h));
+        if (ok) { w = iw; h = ih; out.assign(px.get(), px.get() + (size_t)iw * (size_t)ih * (size_t)channels); }
         return ok;
+    }
+    static bool image(const fs::path &p, int channels, int &w, int &h, std::vector<uint8_t> &out) { return image(bytes(p), channels, w, h, out); }
+    /* A WebP as KEY_n.png is the sheet of the small packs: the planes of n, of m and of d under each other in grey. */
+    static bool sheet(const std::vector<char> &raw, MapSet &s) {
+        constexpr int kPlanes = 9;
+        int w = 0, h = 0;
+        const auto px = tkpic::load(raw.data(), raw.size(), 1, w, h);
+        if (!px || w > 4096 || h % kPlanes || h / kPlanes > 4096) return false;
+        const size_t one = (size_t)w * (size_t)(h / kPlanes);
+        s.w = w; s.h = h / kPlanes;
+        s.n.resize(one * 4); s.m.resize(one * 4); s.d.assign(px.get() + one * 8, px.get() + one * 9);
+        for (size_t c = 0; c < 4; ++c) {
+            const uint8_t *n = px.get() + one * c, *m = n + one * 4;
+            for (size_t i = 0; i < one; ++i) { s.n[i * 4 + c] = n[i]; s.m[i * 4 + c] = m[i]; }
+        }
+        return true;
+    }
+    static bool maps(const fs::path &at, const std::string &name, MapSet &s) {
+        const std::vector<char> n = bytes(at / (name + "n.png"));
+        const fs::path d = at / (name + "d.png");
+        if (!tkpic::is_webp(n.data(), n.size())) return image(n, 4, s.w, s.h, s.n) && image(at / (name + "m.png"), 4, s.w, s.h, s.m) && image(d, 1, s.w, s.h, s.d);
+        if (!sheet(n, s)) return false;
+        std::error_code e;
+        return !fs::is_regular_file(d, e) || image(d, 1, s.w, s.h, s.d);      /* kept exact where there are openings */
     }
     static void shrink(int &w, int &h, std::vector<uint8_t> &px) {
         const int nw = w / 2, nh = h / 2;
@@ -87,7 +110,7 @@ struct MapLoader::Impl {
             s.key = key;
             char name[40];
             std::snprintf(name, sizeof name, "%08x-%08x_", (unsigned)(key >> 32), (unsigned)key);
-            if (!image(at / (std::string(name) + "n.png"), 4, s.w, s.h, s.n) || !image(at / (std::string(name) + "m.png"), 4, s.w, s.h, s.m) || !image(at / (std::string(name) + "d.png"), 1, s.w, s.h, s.d)) { s.w = s.h = 0; s.n.clear(); s.m.clear(); s.d.clear(); }
+            if (!maps(at, name, s)) { s.w = s.h = 0; s.n.clear(); s.m.clear(); s.d.clear(); }
             else if (!image(at / (std::string(name) + "a.jpg"), 4, s.aw, s.ah, s.a)) { s.aw = s.ah = 0; image(at / (std::string(name) + "a.png"), 4, s.aw, s.ah, s.a); }
             if (fence && s.w) papers(s);
             if (half && !s.a.empty()) shrink(s.aw, s.ah, s.a);

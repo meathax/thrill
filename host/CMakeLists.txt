@@ -65,6 +65,7 @@ set(TK_HOST_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_build_worker.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_import_ui.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_disc_verify.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/lzma/LzmaDec.c"        # public domain, see lzma/LICENSE.txt
     "${TK_REPO_ROOT}/src/ui/tk_settings.c"
     "${TK_REPO_ROOT}/src/ui/tk_theme.c"
 )
