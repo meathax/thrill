@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <sstream>
 
@@ -19,121 +20,18 @@ namespace tk::host {
 
 namespace {
 
-// ===========================================================================
-// Crisp 8x8 ASCII Bitmap Font (32..126, clean original public-domain style grid)
-// Each byte is 8 horizontal pixels (bit 7 = leftmost, bit 0 = rightmost).
-// ===========================================================================
-constexpr uint8_t kFont8x8[95][8] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
-    {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00}, // '!'
-    {0x6C,0x6C,0x48,0x00,0x00,0x00,0x00,0x00}, // '"'
-    {0x6C,0xFE,0x6C,0x6C,0xFE,0x6C,0x00,0x00}, // '#'
-    {0x18,0x7E,0xC0,0x7C,0x06,0xFC,0x18,0x00}, // '$'
-    {0xC6,0xCC,0x18,0x30,0x66,0xC6,0x00,0x00}, // '%'
-    {0x38,0x6C,0x38,0x76,0xDC,0xCC,0x76,0x00}, // '&'
-    {0x30,0x30,0x60,0x00,0x00,0x00,0x00,0x00}, // '''
-    {0x18,0x30,0x60,0x60,0x60,0x30,0x18,0x00}, // '('
-    {0x60,0x30,0x18,0x18,0x18,0x30,0x60,0x00}, // ')'
-    {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00}, // '*'
-    {0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00}, // '+'
-    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30}, // ','
-    {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00}, // '-'
-    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}, // '.'
-    {0x06,0x0C,0x18,0x30,0x60,0xC0,0x00,0x00}, // '/'
-    {0x7C,0xC6,0xCE,0xD6,0xE6,0xC6,0x7C,0x00}, // '0'
-    {0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00}, // '1'
-    {0x7C,0xC6,0x06,0x1C,0x30,0x60,0xFE,0x00}, // '2'
-    {0x7C,0xC6,0x06,0x3C,0x06,0xC6,0x7C,0x00}, // '3'
-    {0x1C,0x3C,0x6C,0xCC,0xFE,0x0C,0x0C,0x00}, // '4'
-    {0xFE,0xC0,0xFC,0x06,0x06,0xC6,0x7C,0x00}, // '5'
-    {0x3C,0x60,0xC0,0xFC,0xC6,0xC6,0x7C,0x00}, // '6'
-    {0xFE,0x06,0x0C,0x18,0x30,0x30,0x30,0x00}, // '7'
-    {0x7C,0xC6,0xC6,0x7C,0xC6,0xC6,0x7C,0x00}, // '8'
-    {0x7C,0xC6,0xC6,0x7E,0x06,0x0C,0x78,0x00}, // '9'
-    {0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00}, // ':'
-    {0x00,0x18,0x18,0x00,0x18,0x18,0x30,0x00}, // ';'
-    {0x0C,0x18,0x30,0x60,0x30,0x18,0x0C,0x00}, // '<'
-    {0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00}, // '='
-    {0x60,0x30,0x18,0x0C,0x18,0x30,0x60,0x00}, // '>'
-    {0x7C,0xC6,0x0C,0x18,0x18,0x00,0x18,0x00}, // '?'
-    {0x7C,0xC6,0xDE,0xDE,0xDC,0xC0,0x7C,0x00}, // '@'
-    {0x38,0x6C,0xC6,0xC6,0xFE,0xC6,0xC6,0x00}, // 'A'
-    {0xFC,0xC6,0xC6,0xFC,0xC6,0xC6,0xFC,0x00}, // 'B'
-    {0x7C,0xC6,0xC0,0xC0,0xC0,0xC6,0x7C,0x00}, // 'C'
-    {0xF8,0xCC,0xC6,0xC6,0xC6,0xCC,0xF8,0x00}, // 'D'
-    {0xFE,0xC0,0xC0,0xF8,0xC0,0xC0,0xFE,0x00}, // 'E'
-    {0xFE,0xC0,0xC0,0xF8,0xC0,0xC0,0xC0,0x00}, // 'F'
-    {0x7C,0xC6,0xC0,0xCE,0xC6,0xC6,0x7E,0x00}, // 'G'
-    {0xC6,0xC6,0xC6,0xFE,0xC6,0xC6,0xC6,0x00}, // 'H'
-    {0x7E,0x18,0x18,0x18,0x18,0x18,0x7E,0x00}, // 'I'
-    {0x1E,0x06,0x06,0x06,0xC6,0xC6,0x7C,0x00}, // 'J'
-    {0xC6,0xCC,0xD8,0xF0,0xD8,0xCC,0xC6,0x00}, // 'K'
-    {0xC0,0xC0,0xC0,0xC0,0xC0,0xC0,0xFE,0x00}, // 'L'
-    {0xC6,0xEE,0xFE,0xD6,0xC6,0xC6,0xC6,0x00}, // 'M'
-    {0xC6,0xE6,0xF6,0xDE,0xCE,0xC6,0xC6,0x00}, // 'N'
-    {0x7C,0xC6,0xC6,0xC6,0xC6,0xC6,0x7C,0x00}, // 'O'
-    {0xFC,0xC6,0xC6,0xFC,0xC0,0xC0,0xC0,0x00}, // 'P'
-    {0x7C,0xC6,0xC6,0xC6,0xD6,0xCC,0x76,0x00}, // 'Q'
-    {0xFC,0xC6,0xC6,0xFC,0xD8,0xCC,0xC6,0x00}, // 'R'
-    {0x7C,0xC6,0xC0,0x7C,0x06,0xC6,0x7C,0x00}, // 'S'
-    {0xFE,0x18,0x18,0x18,0x18,0x18,0x18,0x00}, // 'T'
-    {0xC6,0xC6,0xC6,0xC6,0xC6,0xC6,0x7C,0x00}, // 'U'
-    {0xC6,0xC6,0xC6,0xC6,0x6C,0x38,0x10,0x00}, // 'V'
-    {0xC6,0xC6,0xC6,0xD6,0xFE,0xEE,0xC6,0x00}, // 'W'
-    {0xC6,0x6C,0x38,0x38,0x6C,0xC6,0xC6,0x00}, // 'X'
-    {0xC6,0xC6,0x6C,0x38,0x18,0x18,0x18,0x00}, // 'Y'
-    {0xFE,0x06,0x0C,0x18,0x30,0x60,0xFE,0x00}, // 'Z'
-    {0x78,0x60,0x60,0x60,0x60,0x60,0x78,0x00}, // '['
-    {0xC0,0x60,0x30,0x18,0x0C,0x06,0x00,0x00}, // '\'
-    {0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00}, // ']'
-    {0x10,0x38,0x6C,0xC6,0x00,0x00,0x00,0x00}, // '^'
-    {0x00,0x00,0x00,0x00,0x00,0x00,0xFE,0x00}, // '_'
-    {0x30,0x18,0x0C,0x00,0x00,0x00,0x00,0x00}, // '`'
-    {0x00,0x00,0x78,0x0C,0x7C,0xCC,0x76,0x00}, // 'a'
-    {0xC0,0xC0,0xDC,0xE6,0xC6,0xC6,0xFC,0x00}, // 'b'
-    {0x00,0x00,0x7C,0xC6,0xC0,0xC6,0x7C,0x00}, // 'c'
-    {0x06,0x06,0x76,0xCE,0xC6,0xC6,0x7E,0x00}, // 'd'
-    {0x00,0x00,0x7C,0xC6,0xFE,0xC0,0x7C,0x00}, // 'e'
-    {0x1C,0x30,0x7C,0x30,0x30,0x30,0x30,0x00}, // 'f'
-    {0x00,0x00,0x7E,0xC6,0xC6,0x7E,0x06,0x7C}, // 'g'
-    {0xC0,0xC0,0xDC,0xE6,0xC6,0xC6,0xC6,0x00}, // 'h'
-    {0x18,0x00,0x38,0x18,0x18,0x18,0x3C,0x00}, // 'i'
-    {0x0C,0x00,0x1C,0x0C,0x0C,0x0C,0xCC,0x78}, // 'j'
-    {0xC0,0xC0,0xCC,0xD8,0xF0,0xD8,0xCC,0x00}, // 'k'
-    {0x38,0x18,0x18,0x18,0x18,0x18,0x3C,0x00}, // 'l'
-    {0x00,0x00,0xEC,0xFE,0xD6,0xC6,0xC6,0x00}, // 'm'
-    {0x00,0x00,0xDC,0xE6,0xC6,0xC6,0xC6,0x00}, // 'n'
-    {0x00,0x00,0x7C,0xC6,0xC6,0xC6,0x7C,0x00}, // 'o'
-    {0x00,0x00,0xDC,0xE6,0xC6,0xFC,0xC0,0xC0}, // 'p'
-    {0x00,0x00,0x76,0xCE,0xC6,0x7E,0x06,0x06}, // 'q'
-    {0x00,0x00,0xDC,0xE6,0xC0,0xC0,0xC0,0x00}, // 'r'
-    {0x00,0x00,0x7C,0xC0,0x7C,0x06,0xFC,0x00}, // 's'
-    {0x30,0x30,0x7C,0x30,0x30,0x36,0x1C,0x00}, // 't'
-    {0x00,0x00,0xC6,0xC6,0xC6,0xC6,0x7E,0x00}, // 'u'
-    {0x00,0x00,0xC6,0xC6,0xC6,0x6C,0x38,0x00}, // 'v'
-    {0x00,0x00,0xC6,0xC6,0xD6,0xFE,0x6C,0x00}, // 'w'
-    {0x00,0x00,0xC6,0x6C,0x38,0x6C,0xC6,0x00}, // 'x'
-    {0x00,0x00,0xC6,0xC6,0xC6,0x7E,0x06,0x7C}, // 'y'
-    {0x00,0x00,0xFE,0x0C,0x18,0x30,0xFE,0x00}, // 'z'
-    {0x0E,0x18,0x18,0x70,0x18,0x18,0x0E,0x00}, // '{'
-    {0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00}, // '|'
-    {0x70,0x18,0x18,0x0E,0x18,0x18,0x70,0x00}, // '}'
-    {0x76,0xDC,0x00,0x00,0x00,0x00,0x00,0x00}  // '~'
-};
-
 // SDL reads the filters until the dialog closes.
 const SDL_DialogFileFilter kDiscDialogFilters[] = {
     { "PlayStation Disc Images (*.chd;*.cue)", "chd;cue" },
 };
 
-constexpr float kWidth = 800.0f, kHeight = 480.0f;      // the window, before the scaling of Windows
+constexpr SDL_Color kIvory{ 236, 228, 212, 255 }, kBone{ 190, 178, 160, 255 }, kWarn{ 255, 190, 96, 255 };
+constexpr SDL_Color kHotTop{ 255, 240, 190, 255 }, kHotBottom{ 255, 142, 44, 255 };      // the chosen row of the game's menu
+
+constexpr float kWidth = 960.0f, kHeight = 540.0f;      // the window, before the scaling of Windows
 
 bool rect_contains(TkRect r, float x, float y) {
     return x >= r.x && x <= (r.x + r.w) && y >= r.y && y <= (r.y + r.h);
-}
-
-SDL_FColor to_fcolor(TkColor c) {
-    return SDL_FColor{ c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f };
 }
 
 bool has_disc_extension(const fs::path& p) {
@@ -223,6 +121,7 @@ bool HostImportUi::init_sdl_window(std::string* err) {
         shutdown_sdl();
         return false;
     }
+    art_loading_ = std::async(std::launch::async, load_launcher_art, opts_.paths.data_root, opts_.paths.kit_dir);
     SDL_SetRenderVSync(renderer_, 1);
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     measure_window();
@@ -230,6 +129,12 @@ bool HostImportUi::init_sdl_window(std::string* err) {
 }
 
 void HostImportUi::shutdown_sdl() {
+    forget_words();
+    if (wall_) SDL_DestroyTexture(wall_);
+    wall_ = nullptr;
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    if (hand_) SDL_DestroyCursor(hand_);
+    hand_ = nullptr;
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_) SDL_DestroyWindow(window_);
     renderer_ = nullptr;
@@ -245,7 +150,7 @@ void HostImportUi::measure_window() {
     s_ = std::min(w_ / kWidth, h_ / kHeight);
     const float density = SDL_GetWindowPixelDensity(window_);
     mouse_scale_ = density > 0.0f ? density : 1.0f;
-    tk_theme_build(&theme_, TK_THEME_DEFAULT, w_, h_, 1.0f, 1.0f, 1.0f);
+    forget_words();      // they are painted at the size of the window
 }
 
 // ===========================================================================
@@ -352,6 +257,8 @@ HostUiResult HostImportUi::run(const HostUiLaunchOptions& options) {
                     // What the check found goes to the log; a player needs to know which disc to bring.
                     if (progress_.error_message.find("Wrong Thrill Kill revision") != std::string::npos)
                         notice_ = "This is another version of Thrill Kill. Please choose the full uncensored USA version of 13 October 1998 (SLUS-00752).";
+                    else if (progress_.error_message.find("CHD header") != std::string::npos)
+                        notice_ = "This file is damaged or not a disc image. Please choose the .chd or .cue file of your disc.";
                     else notice_ = progress_.error_message.empty() ? "The import did not finish." : progress_.error_message;
                 }
             }
@@ -411,193 +318,141 @@ void HostImportUi::process_events() {
 // Drawing
 // ===========================================================================
 
-void HostImportUi::set_draw_color(TkColor c) {
-    SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-}
-
-void HostImportUi::fill_rect(TkRect r, TkColor c) {
+void HostImportUi::fill_rect(TkRect r, SDL_Color c) {
     if (r.w <= 0.0f || r.h <= 0.0f) return;
-    set_draw_color(c);
-    SDL_FRect fr{ std::round(r.x), std::round(r.y), std::round(r.w), std::round(r.h) };
+    SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+    const SDL_FRect fr{ std::round(r.x), std::round(r.y), std::round(r.w), std::round(r.h) };
     SDL_RenderFillRect(renderer_, &fr);
 }
 
-void HostImportUi::stroke_rect(TkRect r, float thickness, TkColor c) {
-    float t = std::max(1.0f, std::round(thickness));
+void HostImportUi::fade_rect(TkRect r, SDL_Color top, SDL_Color bottom) {
+    const auto f = [](SDL_Color c) { return SDL_FColor{ c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f }; };
+    const SDL_Vertex v[4] = { { { r.x, r.y }, f(top), {} }, { { r.x + r.w, r.y }, f(top), {} },
+                              { { r.x + r.w, r.y + r.h }, f(bottom), {} }, { { r.x, r.y + r.h }, f(bottom), {} } };
+    const int order[6] = { 0, 1, 2, 0, 2, 3 };
+    SDL_RenderGeometry(renderer_, nullptr, v, 4, order, 6);
+}
+
+void HostImportUi::frame_rect(TkRect r, float thickness, SDL_Color c) {
+    const float t = std::max(1.0f, std::round(thickness));
     fill_rect({ r.x, r.y, r.w, t }, c);
     fill_rect({ r.x, r.y + r.h - t, r.w, t }, c);
     fill_rect({ r.x, r.y + t, t, r.h - 2.0f * t }, c);
     fill_rect({ r.x + r.w - t, r.y + t, t, r.h - 2.0f * t }, c);
 }
 
-float HostImportUi::measure_text_width(const std::string& text, float px_size) const {
-    float scale = std::max(1.0f, std::round(px_size / 8.0f));
-    return (float)text.size() * (8.0f * scale);
+void HostImportUi::forget_words() {
+    for (auto& [key, word] : words_) if (word.texture) SDL_DestroyTexture(word.texture);
+    words_.clear();
 }
 
-void HostImportUi::draw_text(float x, float y, const std::string& text, float px_size,
-                             TkColor color, float max_width) {
+// One centred line; y is the top of its capitals, cap their height in the window's own units.
+void HostImportUi::draw_line(float y, const std::string& text, LauncherFace face, float cap, SDL_Color top, SDL_Color bottom) {
     if (text.empty()) return;
-    float scale = std::max(1.0f, std::round(px_size / 8.0f));
-    float advance = 8.0f * scale;
-    float cur_x = std::round(x);
-    float base_y = std::round(y);
-
-    // 1-unit dark drop shadow for crisp aged-ivory legibility
-    TkColor shadow = tk_color_rgba(0, 0, 0, (uint8_t)((int)color.a * 180 / 255));
-
-    auto draw_pass = [&](float ox, float oy, TkColor col) {
-        set_draw_color(col);
-        float px = cur_x + ox;
-        for (size_t i = 0; i < text.size(); ++i) {
-            if (max_width > 0.0f && (px - cur_x + advance) > max_width) {
-                break;
-            }
-            unsigned char ch = (unsigned char)text[i];
-            if (ch < 32 || ch > 126) ch = '?';
-            const uint8_t* rows = kFont8x8[ch - 32];
-            for (int row = 0; row < 8; ++row) {
-                uint8_t bits = rows[row];
-                if (!bits) continue;
-                for (int bit = 0; bit < 8; ++bit) {
-                    if (bits & (0x80u >> bit)) {
-                        SDL_FRect r{ px + (float)bit * scale, base_y + oy + (float)row * scale,
-                                     scale, scale };
-                        SDL_RenderFillRect(renderer_, &r);
-                    }
-                }
-            }
-            px += advance;
-        }
-    };
-
-    draw_pass(scale * 0.5f, scale * 0.5f, shadow);
-    draw_pass(0.0f, 0.0f, color);
+    if (!art_.letters) {                  // a damaged kit: SDL's own small letters still tell what is wrong
+        const float k = std::max(1.0f, std::round(cap * s_ / 8.0f));
+        SDL_SetRenderScale(renderer_, k, k);
+        SDL_SetRenderDrawColor(renderer_, top.r, top.g, top.b, 255);
+        SDL_RenderDebugText(renderer_, (w_ / k - 8.0f * (float)SDL_utf8strlen(text.c_str())) * 0.5f, y * s_ / k, text.c_str());
+        SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+        return;
+    }
+    const std::string key = std::to_string((int)face) + ' ' + std::to_string(cap) + ' ' + std::to_string(top.b) + ' ' + text;
+    auto at = words_.find(key);
+    if (at == words_.end()) at = words_.emplace(key, paint_word(renderer_, art_.letters, face, cap * s_, text, top, bottom)).first;
+    const LauncherWord& word = at->second;
+    if (!word.texture) return;
+    SDL_FRect to{ 0, std::round(y * s_ - word.capital), 0, 0 };
+    SDL_GetTextureSize(word.texture, &to.w, &to.h);
+    to.x = std::round((w_ - to.w) * 0.5f);
+    SDL_RenderTexture(renderer_, word.texture, nullptr, &to);
 }
 
-float HostImportUi::draw_centered(float y, const std::string& text, float px_size, TkColor color) {
-    const float glyph = 8.0f * std::max(1.0f, std::round(px_size / 8.0f)), line_h = glyph * 1.5f;
-    const size_t per_line = (size_t)std::max(8.0f, std::floor((w_ - 80.0f * s_) / glyph));
+std::vector<std::string> HostImportUi::wrap(const std::string& text, float cap) const {
+    const float room = kWidth - 120.0f;
+    const auto wide = [&](const std::string& s) {
+        return (art_.letters ? measure_word(LauncherFace::Body, cap, s) : 8.0f * (float)s.size()) > room;
+    };
+    std::vector<std::string> lines;
     std::istringstream words(text);
     std::string word, line;
-    const auto flush = [&] {
-        draw_text((w_ - measure_text_width(line, px_size)) * 0.5f, y, line, px_size, color);
-        y += line_h;
-    };
     while (words >> word) {
-        if (!line.empty() && line.size() + 1 + word.size() > per_line) {
-            flush();
+        if (!line.empty() && wide(line + ' ' + word)) {
+            lines.push_back(line);
             line.clear();
         }
         line += (line.empty() ? "" : " ") + word;
     }
-    if (!line.empty()) flush();
-    return y;
+    if (!line.empty()) lines.push_back(line);
+    return lines;
 }
 
-// Vector rendering of the original TK cut-metal monogram (from assets/branding/ThrillKill.svg).
-void HostImportUi::render_tk_monogram(float cx, float cy, float radius) {
-    auto pt = [&](float sx, float sy) -> SDL_FPoint {
-        float nx = (sx - 128.0f) / 128.0f;
-        float ny = (sy - 128.0f) / 128.0f;
-        return SDL_FPoint{ cx + nx * radius, cy + ny * radius };
-    };
-
-    auto draw_fan = [&](const std::vector<SDL_FPoint>& poly, TkColor col) {
-        if (poly.size() < 3) return;
-        SDL_FColor fc = to_fcolor(col);
-        std::vector<SDL_Vertex> verts;
-        verts.reserve((poly.size() - 2) * 3);
-        for (size_t i = 1; i + 1 < poly.size(); ++i) {
-            verts.push_back(SDL_Vertex{ poly[0], fc, {0,0} });
-            verts.push_back(SDL_Vertex{ poly[i], fc, {0,0} });
-            verts.push_back(SDL_Vertex{ poly[i + 1], fc, {0,0} });
-        }
-        SDL_RenderGeometry(renderer_, nullptr, verts.data(), (int)verts.size(), nullptr, 0);
-    };
-
-    // 1. Cut steel seal ring (16-point polygon)
-    std::vector<SDL_FPoint> seal;
-    for (int i = 0; i < 16; ++i) {
-        float a = (float)i * (6.2831853f / 16.0f);
-        seal.push_back({ cx + std::cos(a) * radius, cy + std::sin(a) * radius });
+void HostImportUi::draw_wall(double now_sec) {
+    fill_rect({ 0, 0, w_, h_ }, { 10, 8, 8, 255 });
+    if (art_.wall && !wall_) {
+        wall_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, art_.wall.w, art_.wall.h);
+        if (wall_) SDL_UpdateTexture(wall_, nullptr, art_.wall.rgba.data(), art_.wall.w * 4);
+        art_.wall = LauncherPicture{};
+        wall_since_ = now_sec;
     }
-    draw_fan(seal, tk_color_hex(0x4A4346, 255));
-
-    // 2. Inner dark crimson/iron plate
-    std::vector<SDL_FPoint> inner;
-    for (int i = 0; i < 20; ++i) {
-        float a = (float)i * (6.2831853f / 20.0f);
-        inner.push_back({ cx + std::cos(a) * (radius * 0.87f), cy + std::sin(a) * (radius * 0.87f) });
+    if (wall_) {
+        const float in = std::clamp((float)(now_sec - wall_since_) / 0.35f, 0.0f, 1.0f) * (art_.wall_has_title ? 1.0f : 0.45f);
+        SDL_SetTextureColorModFloat(wall_, in, in, in);
+        SDL_RenderTexture(renderer_, wall_, nullptr, nullptr);
     }
-    draw_fan(inner, tk_color_hex(0x1D1115, 255));
-
-    // 3. Oxblood accent inner bezel
-    std::vector<SDL_FPoint> ring_out;
-    for (int i = 0; i < 20; ++i) {
-        float a = (float)i * (6.2831853f / 20.0f);
-        float r1 = radius * 0.83f;
-        float r2 = radius * 0.78f;
-        float a2 = (float)(i + 1) * (6.2831853f / 20.0f);
-        if (i % 5 == 4) continue; // Fractured seal gaps
-        SDL_FColor fc = to_fcolor(theme_.palette.accent_active);
-        SDL_Vertex q[6] = {
-            {{cx + std::cos(a) * r1, cy + std::sin(a) * r1}, fc, {0,0}},
-            {{cx + std::cos(a2) * r1, cy + std::sin(a2) * r1}, fc, {0,0}},
-            {{cx + std::cos(a2) * r2, cy + std::sin(a2) * r2}, fc, {0,0}},
-            {{cx + std::cos(a) * r1, cy + std::sin(a) * r1}, fc, {0,0}},
-            {{cx + std::cos(a2) * r2, cy + std::sin(a2) * r2}, fc, {0,0}},
-            {{cx + std::cos(a) * r2, cy + std::sin(a) * r2}, fc, {0,0}}
-        };
-        SDL_RenderGeometry(renderer_, nullptr, q, 6, nullptr, 0);
-    }
-
-    // 4. Aged-ivory 'T' slash (two convex quads from ThrillKill.svg geometry)
-    draw_fan({ pt(38,61), pt(143,44), pt(138,79), pt(31,96) }, theme_.palette.text_primary);
-    draw_fan({ pt(68,85), pt(103,80), pt(76,211), pt(43,221) }, theme_.palette.text_primary);
-
-    // 5. Crimson/oxblood 'K' slash
-    TkColor k_red = tk_color_hex(0xD82628, 255);
-    draw_fan({ pt(145,57), pt(178,50), pt(146,204), pt(111,212) }, k_red);
-    draw_fan({ pt(156,112), pt(212,41), pt(242,35), pt(176,127) }, k_red);
-    draw_fan({ pt(156,120), pt(183,124), pt(217,193), pt(180,189) }, k_red);
+    if (!art_.wall_has_title) draw_line(110.0f, "Thrill Kill", LauncherFace::Display, 84.0f, { 240, 236, 230, 255 }, { 132, 122, 116, 255 });
+    // The words stand in the dark at the foot of the wall.
+    fade_rect({ 0, h_ * 0.50f, w_, h_ * 0.30f }, { 6, 4, 4, 0 }, { 6, 4, 4, 185 });
+    fade_rect({ 0, h_ * 0.80f, w_, h_ * 0.20f }, { 6, 4, 4, 185 }, { 6, 4, 4, 225 });
 }
 
 void HostImportUi::render(double now_sec) {
-    const TkThemePalette& c = theme_.palette;
-    fill_rect({ 0, 0, w_, h_ }, c.bg_canvas);
-    fill_rect({ 0, 0, w_, 4.0f }, c.accent);
-    render_tk_monogram(w_ * 0.5f, 84.0f * s_, 52.0f * s_);
-    draw_centered(156.0f * s_, "THRILL KILL", 32.0f * s_, c.text_primary);
+    if (art_loading_.valid()) {
+        if (art_loading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            fill_rect({ 0, 0, w_, h_ }, { 10, 8, 8, 255 });
+            SDL_RenderPresent(renderer_);
+            return;
+        }
+        art_ = art_loading_.get();
+    }
+    draw_wall(now_sec);
 
+    bool hot = false;
     if (working_) {
-        draw_centered(232.0f * s_, "Importing the game", 16.0f * s_, c.text_primary);
-        const TkRect bar{ 100.0f * s_, 276.0f * s_, w_ - 200.0f * s_, 24.0f * s_ };
-        fill_rect(bar, c.panel_bg);
-        stroke_rect(bar, 2.0f * s_, c.border_metal);
         if (progress_.stage != BuildStage::CompilingUnits) compile_start_ = now_sec;
         bar_ = std::max(bar_, overall_fraction(progress_, now_sec - compile_start_));      // never backwards
-        const float in = 4.0f * s_, len = (bar.w - 2.0f * in) * bar_;
-        fill_rect({ bar.x + in, bar.y + in, len, bar.h - 2.0f * in }, c.accent_active);
+        draw_line(384.0f, "Importing  " + std::to_string((int)(bar_ * 100.0f)) + "%", LauncherFace::Display, 24.0f, kHotTop, kHotBottom);
+        const TkRect bar{ 200.0f * s_, 436.0f * s_, w_ - 400.0f * s_, 10.0f * s_ };
+        fill_rect(bar, { 0, 0, 0, 200 });
+        const float in = std::max(1.0f, std::round(s_)), room = bar.w - 2.0f * in;
+        const TkRect done{ bar.x + in, bar.y + in, room * bar_, bar.h - 2.0f * in };
+        fade_rect(done, { 255, 176, 72, 255 }, { 196, 60, 20, 255 });
         // A light runs along the bar: it still works, also where a stage takes long.
-        const float run = (float)std::fmod(now_sec * 0.6, 1.0) * (bar.w - 2.0f * in - 24.0f * s_);
-        fill_rect({ bar.x + in + run, bar.y + in, 24.0f * s_, bar.h - 2.0f * in }, tk_color_rgba(255, 255, 255, 28));
-        draw_centered(316.0f * s_, std::to_string((int)(bar_ * 100.0f)) + "%", 16.0f * s_, c.text_primary);
-        draw_centered(380.0f * s_, "Only needed once. The game starts when it is done.", 8.0f * s_ * 1.5f, c.text_secondary);
+        fill_rect({ done.x + (float)std::fmod(now_sec * 0.4, 1.0) * (room - 40.0f * s_), done.y, 40.0f * s_, done.h }, { 255, 255, 255, 40 });
+        frame_rect(bar, s_, { 120, 84, 56, 255 });
+        draw_line(474.0f, "Only needed once. The game starts when it is done.", LauncherFace::Body, 12.0f, kBone, kBone);
     } else {
-        const std::string label = drop_hover_ ? "Drop It Here" : "Select Game File";
-        button_ = { w_ * 0.5f - 190.0f * s_, 226.0f * s_, 380.0f * s_, 56.0f * s_ };
-        const bool hot = drop_hover_ || rect_contains(button_, mouse_x_, mouse_y_);
-        fill_rect(button_, hot ? c.accent_active : c.accent);
-        stroke_rect(button_, 2.0f * s_, c.border_strong);
-        draw_centered(button_.y + (button_.h - 8.0f * std::max(1.0f, std::round(2.0f * s_))) * 0.5f, label, 16.0f * s_, c.text_on_accent);
-        const float small = 8.0f * s_ * 1.5f;
-        if (notice_.empty()) {
-            const float y = draw_centered(312.0f * s_, "Your disc image (.chd or .cue)", 16.0f * s_, c.text_primary);
-            draw_centered(y + 14.0f * s_, "USA uncensored version of 13 October 1998 (SLUS-00752)", small, c.text_secondary);
-        } else {
-            draw_centered(306.0f * s_, notice_, small, c.status_warn);
+        // What stands under the button grows upwards from the lower edge and pushes the button up when it is long.
+        const bool plain = notice_.empty();
+        const float cap = plain ? 12.0f : 13.0f, step = 25.0f;
+        const std::vector<std::string> lines = plain
+            ? std::vector<std::string>{ "Your own disc image, .chd or .cue", "USA uncensored version, 13 October 1998 (SLUS-00752)" }
+            : wrap(notice_, cap);
+        const float text_y = std::min(462.0f, kHeight - 30.0f - step * (float)lines.size());
+        button_ = { (kWidth * 0.5f - 190.0f) * s_, (text_y - 92.0f) * s_, 380.0f * s_, 64.0f * s_ };
+        hot = drop_hover_ || rect_contains(button_, mouse_x_, mouse_y_);
+        fill_rect(button_, hot ? SDL_Color{ 122, 24, 26, 235 } : SDL_Color{ 12, 7, 6, 215 });
+        frame_rect(button_, 1.5f * s_, hot ? SDL_Color{ 255, 168, 72, 255 } : SDL_Color{ 176, 92, 40, 255 });
+        draw_line(text_y - 92.0f + 20.0f, drop_hover_ ? "Drop It Here" : "Select Game File", LauncherFace::Display, 24.0f, kHotTop, kHotBottom);
+        for (size_t i = 0; i < lines.size(); ++i) {
+            const SDL_Color c = !plain ? kWarn : i == 0 ? kIvory : kBone;
+            draw_line(text_y + step * (float)i, lines[i], LauncherFace::Body, cap, c, c);
         }
+    }
+    if (hot != hand_shown_) {
+        if (!hand_) hand_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+        SDL_SetCursor(hot && hand_ ? hand_ : SDL_GetDefaultCursor());
+        hand_shown_ = hot;
     }
     SDL_RenderPresent(renderer_);
 }

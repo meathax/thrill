@@ -77,9 +77,9 @@
 |---|---|---|---|---|---|
 | **json11** | Dropbox, Inc. (`dropbox/json11`) | Vendored (`runtime/third_party/json11/`) | **MIT** | Runtime | `psxrecomp/runtime/licenses/json11-LICENSE.txt` |
 | **toml11** | Toru Niina (`ToruNiina/toml11`) | Vendored (`recompiler/lib/toml11/`) | **MIT** | Recompiler & Runtime | `psxrecomp/runtime/licenses/toml11-NOTICES.txt` |
-| **stb_image** | Sean Barrett (`nothings/stb`) | v2.27 (`runtime/third_party/stb_image.h`) | **MIT OR Unlicense** | Runtime | `psxrecomp/runtime/licenses/stb_image-NOTICES.txt` |
+| **stb_image** | Sean Barrett (`nothings/stb`) | v2.27 (`runtime/third_party/stb_image.h`) | **MIT OR Unlicense** | Runtime, launcher | `psxrecomp/runtime/licenses/stb_image-NOTICES.txt` |
 | **xxHash** | Yann Collet (`Cyan4973/xxHash`) | v0.8.3 (`xxhash.h`, SHA-256 `17973c0dc49d9854ca26caa191f0e12f7a424b68858d9a78de3860d959d85e4b`) | **BSD-2-Clause** | Runtime | `psxrecomp/runtime/licenses/xxhash-NOTICES.txt` |
-| **libwebp** (static decoder only) | Google Inc. & WebM contributors | `v1.6.0` (`4fa21912338357f89e4fd51cf2368325b59e9bd9`, archive SHA-256 `923f3382a47a2af185c3240c954cf004428b237bd7317413a95146d01eb4b94b`) | **BSD-3-Clause** (+ WebM patent grant) | Runtime (static decoder) | `psxrecomp/runtime/licenses/libwebp-NOTICES.txt` |
+| **libwebp** (static decoder only) | Google Inc. & WebM contributors | `v1.6.0` (`4fa21912338357f89e4fd51cf2368325b59e9bd9`, archive SHA-256 `923f3382a47a2af185c3240c954cf004428b237bd7317413a95146d01eb4b94b`) | **BSD-3-Clause** (+ WebM patent grant) | Runtime, launcher (static decoder) | `psxrecomp/runtime/licenses/libwebp-NOTICES.txt` |
 | **FidelityFX Super Resolution 1.0 (FSR 1)** | Advanced Micro Devices, Inc. | GLSL EASU/RCAS port of `ffx_fsr1.h` | **MIT** | Runtime shaders | `psxrecomp/runtime/licenses/FidelityFX-FSR1-LICENSE.txt` |
 | **xBR Texture Filter** | Hyllian (`sergiogdb@gmail.com`) | Adaptation in `runtime/src/gpu_gl_renderer.c` | **MIT** | Runtime shaders | Reproduced in `THIRD_PARTY_ATTRIBUTION.md` & Section 4 below |
 | **ShadowVerifier & Color Science Core** | JRickey (`JRickey/gba-recomp`) | C port in `audio_shadow.*`, `color_lut.*` | **MIT OR Apache-2.0** | Runtime | Attribution in `THIRD_PARTY_ATTRIBUTION.md` |

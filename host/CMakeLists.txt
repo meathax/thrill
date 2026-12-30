@@ -9,7 +9,7 @@ project(ThrillKillHost C CXX)
 #   - NEVER includes PsxTitle.cmake.
 #   - NEVER touches build/generated/, disc/, rom/, or translated game code.
 #   - Links ONLY SDL3, Windows system libraries, host importer/verifier modules,
-#     shared UI settings/theme modules, and original cut-metal icon resources.
+#     the WebP decoder, shared UI settings/theme modules, and original cut-metal icon resources.
 # =============================================================================
 
 set(CMAKE_C_STANDARD 11)
@@ -64,6 +64,7 @@ set(TK_HOST_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_host_paths.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_build_worker.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_import_ui.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tk_launcher_art.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tk_disc_verify.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/lzma/LzmaDec.c"        # public domain, see lzma/LICENSE.txt
     "${TK_REPO_ROOT}/src/ui/tk_settings.c"
@@ -101,6 +102,12 @@ if(TARGET SDL3::SDL3-static)
 else()
     target_link_libraries(ThrillKill PRIVATE SDL3::SDL3)
 endif()
+
+# WebP decoder from the archive in psxrecomp/third_party: the title picture of a small package is WebP.
+set(PSXRECOMP_ROOT "${TK_REPO_ROOT}/psxrecomp")
+include("${PSXRECOMP_ROOT}/runtime/texture_image_dependency.cmake")
+set_target_properties(psx_texture_image_decode PROPERTIES EXCLUDE_FROM_ALL ON)      # only the runtime needs that one
+target_link_libraries(ThrillKill PRIVATE webpdecoder)
 
 if(WIN32)
     target_link_libraries(ThrillKill PRIVATE

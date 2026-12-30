@@ -2,15 +2,19 @@
 
 #include "tk_build_worker.h"
 #include "tk_host_paths.h"
+#include "tk_launcher_art.h"
 #include "../src/ui/tk_theme.h"
 
 #include <SDL3/SDL.h>
 
 #include <filesystem>
+#include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace tk::host {
 
@@ -35,7 +39,7 @@ struct HostUiResult {
     std::string error_message;
 };
 
-// The only window of ThrillKill.exe: one button to select the disc image, then a progress bar, then the game.
+// The only window of ThrillKill.exe, on the wall of the game's title: one button to select the disc image, then a progress bar, then the game.
 // Nobody sees it again once the game is imported. Everything to set up lies in the game's own PC SETTINGS.
 class HostImportUi {
 public:
@@ -71,20 +75,26 @@ private:
     void process_events();
 
     void render(double now_sec);
-    void render_tk_monogram(float cx, float cy, float radius);
-    void set_draw_color(TkColor c);
-    void fill_rect(TkRect r, TkColor c);
-    void stroke_rect(TkRect r, float thickness, TkColor c);
-    float measure_text_width(const std::string& text, float px_size) const;
-    void draw_text(float x, float y, const std::string& text, float px_size, TkColor color, float max_width = 0.0f);
-    float draw_centered(float y, const std::string& text, float px_size, TkColor color);      // wraps; returns the next line's y
+    void draw_wall(double now_sec);
+    void fill_rect(TkRect r, SDL_Color c);
+    void fade_rect(TkRect r, SDL_Color top, SDL_Color bottom);
+    void frame_rect(TkRect r, float thickness, SDL_Color c);
+    void draw_line(float y, const std::string& text, LauncherFace face, float cap, SDL_Color top, SDL_Color bottom);
+    std::vector<std::string> wrap(const std::string& text, float cap) const;
+    void forget_words();
 
     HostUiLaunchOptions opts_;
     HostUiResult result_;
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
-    TkTheme theme_{};
-    float w_ = 800.0f, h_ = 480.0f, s_ = 1.0f, mouse_scale_ = 1.0f;
+    SDL_Texture* wall_ = nullptr;
+    SDL_Cursor* hand_ = nullptr;
+    bool hand_shown_ = false;
+    std::future<LauncherArt> art_loading_;
+    LauncherArt art_;
+    std::map<std::string, LauncherWord> words_;      // painted lines, until the window changes its size
+    double wall_since_ = 0.0;
+    float w_ = 960.0f, h_ = 540.0f, s_ = 1.0f, mouse_scale_ = 1.0f;
     float mouse_x_ = -1.0f, mouse_y_ = -1.0f, bar_ = 0.0f;
     double compile_start_ = 0.0;
     TkRect button_{};
