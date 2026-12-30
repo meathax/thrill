@@ -25,6 +25,8 @@ const SDL_DialogFileFilter kDiscDialogFilters[] = {
     { "PlayStation Disc Images (*.chd;*.cue)", "chd;cue" },
 };
 
+const char* const kPickerWaits = "Windows is still opening the file window. If it does not appear, drop the disc image onto this window instead.";
+
 constexpr SDL_Color kIvory{ 236, 228, 212, 255 }, kBone{ 190, 178, 160, 255 }, kWarn{ 255, 190, 96, 255 };
 constexpr SDL_Color kHotTop{ 255, 240, 190, 255 }, kHotBottom{ 255, 142, 44, 255 };      // the chosen row of the game's menu
 
@@ -97,6 +99,8 @@ void HostImportUi::apply_window_icon_win32() {
 
 bool HostImportUi::init_sdl_window(std::string* err) {
     SDL_SetHint(SDL_HINT_APP_NAME, "Thrill Kill");
+    // SDL swallows the click that brings a window to the front, and at times the first one after that too: the button seemed dead.
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         if (err) *err = std::string("SDL_Init failed: ") + SDL_GetError();
         return false;
@@ -183,8 +187,15 @@ void SDLCALL HostImportUi::on_file_dialog_callback(void* userdata,
 }
 
 void HostImportUi::open_picker() {
-    if (picker_open_ || worker_.is_running()) return;
+    if (worker_.is_running()) return;
+    if (picker_open_) {
+        // An open file window blocks this one, so a click only gets here while Windows is still busy opening it, or stuck.
+        if (opts_.logger && notice_ != kPickerWaits) opts_.logger->log("WARN", "picker", "Pressed again while the file window is still opening.");
+        notice_ = kPickerWaits;
+        return;
+    }
     picker_open_ = true;
+    if (opts_.logger) opts_.logger->log("INFO", "picker", "Opening the file window.");
     auto* state_ptr = new std::shared_ptr<PickerShared>(picker_shared_);
     SDL_ShowOpenFileDialog(&HostImportUi::on_file_dialog_callback, state_ptr, window_, kDiscDialogFilters,
                            (int)SDL_arraysize(kDiscDialogFilters), nullptr, false);
@@ -199,6 +210,7 @@ void HostImportUi::poll_picker() {
         picker_shared_->result = PickerResult{};
     }
     picker_open_ = false;
+    if (notice_ == kPickerWaits) notice_.clear();
     if (r.had_error) {
         if (opts_.logger) opts_.logger->log("WARN", "picker", r.error_text);
         notice_ = "The file window did not open. Drop the disc image onto this window instead.";
