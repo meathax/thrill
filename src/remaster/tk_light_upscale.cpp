@@ -18,6 +18,7 @@ namespace {
 std::mutex g_mu;
 State g_state;
 Choice g_choice;
+std::atomic<int> g_eased{0};
 std::atomic<bool> g_asked{false};
 std::atomic<int64_t> g_more{0};              /* until when (ms) unsettled() holds; ends by itself where no light is drawn any more */
 int64_t clock_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -170,15 +171,19 @@ State state(bool ask) {
 }
 void choose(const Choice &c) {
     std::lock_guard<std::mutex> l(g_mu);
+    if (g_choice.kind != c.kind || g_choice.quality != c.quality) g_eased = 0;
     g_choice = c;
     if (g_choice.quality < 0 || g_choice.quality > TK_UP_ULTRA_PERFORMANCE) g_choice.quality = TK_UP_QUALITY;
 }
 
+void ease(int steps) { g_eased = std::max(0, steps); }
+int eased() { return g_eased; }
 bool unsettled() { return clock_ms() < g_more.load(std::memory_order_relaxed); }
 
 #if defined(_WIN32)
 Choice wanted(int out_w, int out_h) {
     Choice c; { std::lock_guard<std::mutex> l(g_mu); c = g_choice; }
+    c.quality = std::min(c.quality + g_eased.load(), (int)TK_UP_ULTRA_PERFORMANCE);
     Side &s = side();
     if (s.bad.kind && (s.bad.kind != c.kind || s.bad.quality != c.quality || s.bad.out_w != out_w || s.bad.out_h != out_h)) { s.bad = {}; s.bad_why[0] = 0; tell(s); }
     if (s.bad.kind || out_w < 64 || out_h < 64) c.kind = 0;

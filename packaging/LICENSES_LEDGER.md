@@ -50,7 +50,7 @@
 - **Pinned Commit:** `76458d969881cbfa5ca11c48be95687dfda04289`
 - **License:** PolyForm Noncommercial License 1.0.0 (`psxrecomp/LICENSE`) + Additional Permissions for PSXRecomp (`psxrecomp/PERMISSIONS.md`, Copyright (c) 2026 Matthew Stanley).
 - **Host CLI Binaries Built Cleanly from Pin (`tools/psxrecomp-win64/`, built with zero game input):**
-  - `psxrecomp-game.exe`: SHA-256 `de1dd688ae881dbbd35ac947d4ba0da7ba20fba0fbb6a1a87f8b8ac11bdf0cdc`
+  - `psxrecomp-game.exe`: SHA-256 `a4add21e3c9fb6457e091e4447dfbbe4f2170925b1a59c07c3269513a9563f5d`
   - `psxrecomp-bios.exe`: SHA-256 `1b0a807fa14ac96947d7ae22e657ad859e5b5ca0d07b859f44ae367582cda6c7`
   - `psxrecomp-analyze.exe`: SHA-256 `d1b5fed7f1bedd2752e6f51a22511816b21fd3c4e77710bcf578a9bd7d1891d4` (developer-only; excluded from player release)
   - `psxrecomp-toml.exe`: SHA-256 `04551a2527bef614ad89abdefc1f7758af08637d4091ffed6f984924010919a4` (developer-only; excluded from player release)

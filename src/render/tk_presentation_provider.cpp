@@ -69,13 +69,20 @@ inline void fnv1a_mix_bytes(uint64_t &h, const void *data, size_t len) {
 
 template <typename T>
 inline void fnv1a_mix(uint64_t &h, const T &val) {
-    fnv1a_mix_bytes(h, &val, sizeof(T));
+    if constexpr (sizeof(T) <= 8u) {      /* thousands a frame, only ever compared here: a word at a time */
+        uint64_t w = 0;
+        std::memcpy(&w, &val, sizeof(T));
+        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+        h ^= h >> 32;
+    } else {
+        fnv1a_mix_bytes(h, &val, sizeof(T));
+    }
 }
 
 inline void fnv1a_mix_double(uint64_t &h, double v) {
     /* Normalize -0.0 to +0.0 and quantize sub-1e-6 noise for stable hashing. */
-    const double q = std::isfinite(v) ? std::round(v * 1024.0) : 0.0;
-    const int64_t iv = static_cast<int64_t>(q);
+    const double q = std::isfinite(v) ? v * 1024.0 : 0.0;
+    const int64_t iv = static_cast<int64_t>(q < 0 ? q - .5 : q + .5);
     fnv1a_mix(h, iv);
 }
 

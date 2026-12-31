@@ -237,7 +237,7 @@ struct Renderer {
     tkup::Choice up; bool upped = false;     /* DLSS or FSR puts this picture together; it did the last one */
     double up_at = 0;
     uint64_t sized_sample = 0;
-    int level = -1, over = 0, under = 0, settle = 0; bool level_traced = false;      /* see sizes() */
+    int level = -1, over = 0, under = 0, settle = 0, tight = 0, loose = 0, eased_h = 0; bool level_traced = false;      /* see sizes() */
     LightReport rep;
     bool dirty_rt = true;
     float lift = 2.3f, top = .62f, mean = .02f; /* see stone() and unlit() in the shaders */
@@ -392,16 +392,17 @@ void stamp(Renderer &r, const char *name) {
                 static std::atomic<uint64_t> serial{0};
                 LightReport &o = r.rep;
                 o.sample = ++serial;
+                static const float slow = (float)std::max(1, env_int("TK_LIGHT_SLOW", 1));      /* test runs only: as if the card needed that many times as long */
                 float now[32] = {};
                 for (int q = 0; q + 1 < n; ++q)
-                    now[stage(o, r.query_name[k][q])] += (float)(t[q + 1] - t[q]) * 1e-6f;
+                    now[stage(o, r.query_name[k][q])] += (float)(t[q + 1] - t[q]) * 1e-6f * slow;
                 for (int s = 0; s < o.stages; ++s) {
                     auto &q = o.stage[s];
                     q.last = now[s];
                     q.ms += (q.last - q.ms) * .1f;
                     if (q.last > 0 && (q.least <= 0 || q.last < q.least)) q.least = q.last;
                 }
-                o.last_ms = (float)(t[n - 1] - t[0]) * 1e-6f;
+                o.last_ms = (float)(t[n - 1] - t[0]) * 1e-6f * slow;
                 o.gpu_ms += (o.last_ms - o.gpu_ms) * .1f;
                 // Unsmoothed GPU samples for percentile analysis. Keep the
                 // normal TK_LIGHT_TIME summary independent of this opt-in log.
@@ -1094,12 +1095,15 @@ void common(Renderer &r, Prog &p, const Tex &trace, int w, int h, const float ji
  * of them or 1440, and every pixel of the window collects several pictures of it. In 24ths of that: the world, its rays.
  * The second step is where it starts. It gives way when the card needs longer than the time between two pictures leaves;
  * with room to spare it grows back. What was collected carries over from one size to the next, so no step shows.
- * Scripted captures always get the same size. DLSS and FSR want one size and keep it: then only the rays give way. */
-constexpr struct { int world, rays; } kLevels[] = {{36, 12}, {24, 12}, {24, 10}, {24, 8}, {21, 8}, {18, 8}, {16, 7}, {14, 7}, {12, 6}};
+ * The last two steps are for the slowest cards alone: half the size was not enough for them.
+ * Scripted captures always get the same size. DLSS and FSR want one size and keep it: then only the rays give way. Where that
+ * is not enough for 60 pictures a second, the world goes down one of their modes at a time, and comes back the same way. */
+constexpr struct { int world, rays; } kLevels[] = {{36, 12}, {24, 12}, {24, 10}, {24, 8}, {21, 8}, {18, 8}, {16, 7}, {14, 7}, {12, 6}, {10, 6}, {8, 6}};
 void sizes(Renderer &r, int w, int h, bool traced) {
     static const int world_rows = env_int("TK_LIGHT_WORLD", 0), ray_rows = env_int("TK_LIGHT_ROWS", 0), fixed = env_int("TK_LIGHT_LEVEL", -1);
-    constexpr int kLast = (int)(sizeof kLevels / sizeof kLevels[0]) - 1;
+    constexpr int kLast = (int)(sizeof kLevels / sizeof kLevels[0]) - 1, kHalf = kLast - 2;
     const int usual = std::min(h, std::max(1440, h * 2 / 3)), start = traced ? 1 : 3, best = traced && usual < h ? 0 : start;
+    if (r.eased_h != h) { r.eased_h = h; r.tight = r.loose = 0; tkup::ease(0); }
     r.up = world_rows ? tkup::Choice{} : tkup::wanted(w, h);
     const float up = r.up.kind ? tkup::kRatio[r.up.quality] : 0;
     const auto rows = [&](int l) { return up > 0 ? std::max(1, (int)std::lround((float)h / up)) : std::min(h, usual * kLevels[l].world / 24); };
@@ -1114,15 +1118,24 @@ void sizes(Renderer &r, int w, int h, bool traced) {
             const float period = psx_presentation_gpu_period_ms(), budget = r.rep.budget_ms = period > 0 ? std::max(4.f, std::min(10.f, period * .8f)) : 10.f;
             const float ray = took(r, {"shadow", "bounce", "mirror", "history", "smooth", "air"}), window = took(r, {"steady", "cards", "tiles", "spray", "film"}), world = std::max(0.f, r.rep.gpu_ms - ray - window);
             const auto cost = [&](int l) { const float a = (float)rows(l) / (float)rows(r.level), b = a * (float)kLevels[l].rays / (float)kLevels[r.level].rays; return window + world * a * a + ray * b * b; };
+            // Below half the size only a card that cannot hold 60 pictures a second goes, whatever the display's rate.
+            const int last = cost(kHalf) > 10.f && !r.up.kind ? kLast : kHalf;
             // React faster to sustained severe overruns, but ignore a single hitch.
             const bool severe = r.rep.last_ms > budget * 1.35f && r.rep.gpu_ms > budget * 1.35f;
-            r.over = r.rep.gpu_ms > budget && r.level < kLast ? r.over + (severe ? 3 : 1) : 0;
-            r.under = r.level > best && cost(r.level - 1) < budget * .85f ? r.under + 1 : 0;
+            r.over = r.rep.gpu_ms > budget && r.level < last ? r.over + (severe ? 3 : 1) : 0;
+            r.under = r.level > best && cost(r.level - 1) < (r.level > kHalf ? 10.f : budget) * .85f ? r.under + 1 : 0;
             if (r.over > 30) {
                 int l = r.level + 1;
-                while (l < kLast && cost(l) > budget * .93f) ++l;
+                while (l < last && cost(l) > (l < kHalf ? budget : 10.f) * .93f) ++l;
                 r.level = l; r.over = r.under = 0; r.settle = 45;
             } else if (r.under > 300) { --r.level; r.over = r.under = 0; r.settle = 45; }
+            if (r.up.kind) {
+                const int q = r.up.quality, gave = tkup::eased();
+                const auto mode = [&](int to) { const float a = tkup::kRatio[q] / tkup::kRatio[to]; return window + (world + ray) * a * a; };
+                r.tight = r.level >= kHalf && r.rep.gpu_ms > 10.f && q < TK_UP_ULTRA_PERFORMANCE && (float)h / tkup::kRatio[q + 1] >= 360.f && mode(q + 1) < r.rep.gpu_ms * .9f ? r.tight + (severe ? 3 : 1) : 0;
+                r.loose = gave > 0 && mode(q - 1) < 8.f ? r.loose + 1 : 0;
+                if (r.tight > 60 || r.loose > 600) { tkup::ease(gave + (r.tight > 60 ? 1 : -1)); r.tight = r.loose = r.over = r.under = 0; r.settle = 90; }
+            }
         }
     }
     r.world_h = world_rows ? std::min(h, world_rows) : std::max(std::min(h, 360), rows(r.level));

@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(ThrillKillPrivate C CXX)
 
+# The game's own loads and stores reach plain RAM without a call.
+set(PSX_DIRECT_GUEST_MEMORY ON CACHE BOOL "Inline ENHANCED scratchpad reads and unobserved CPU stores")
+
 include("${CMAKE_CURRENT_SOURCE_DIR}/psxrecomp/cmake/PsxTitle.cmake")
 psxrecomp_add_title()
 

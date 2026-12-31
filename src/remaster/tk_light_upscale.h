@@ -36,6 +36,9 @@ bool unsettled();
 /* Render thread only. */
 /* The choice, if it can still come to something at this window size; else kind 0. */
 Choice wanted(int out_w, int out_h);
+/* The player's choice, drawn this many modes smaller: for a card that cannot keep up. 0: as chosen, and so again with every new choice. */
+void ease(int steps);
+int eased();
 /* True when the pictures below can be drawn into. Starts, changes and ends the upscaler in the background as needed. */
 bool ready(void *(*proc)(const char *), const Choice &c, int in_w, int in_h, int out_w, int out_h, double now, bool wait);
 unsigned picture(int i);                     /* TK_UP_COLOUR.. as OpenGL textures, top-down */

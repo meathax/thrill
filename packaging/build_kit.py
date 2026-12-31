@@ -790,6 +790,8 @@ set(CMAKE_BUILD_TYPE "Release" CACHE STRING "" FORCE)
 set(PSX_EXECUTION_PROFILE "ENHANCED" CACHE STRING "" FORCE)
 set(PSX_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
 set(PSX_DEBUG_TOOLS OFF CACHE BOOL "" FORCE)
+# As in the root CMakeLists.txt; the definition travels on to the player's compile.
+set(PSX_DIRECT_GUEST_MEMORY ON CACHE BOOL "" FORCE)
 set(PSX_NETPLAY ON CACHE BOOL "" FORCE)
 set(PSX_DEPS_OFFLINE ON CACHE BOOL "" FORCE)
 set(RNET_ENABLE_ICE ON CACHE BOOL "" FORCE)
@@ -981,9 +983,9 @@ def verify_vulkan_enabled_in_build(compile_commands_path: Path) -> None:
 
 
 def verify_pgxp_enabled_in_build(contract_defines: Sequence[str]) -> None:
-    """Fail closed if PGXP precision shadowing or overlay flavor 2 was dropped from CMake."""
+    """Fail closed if PGXP precision shadowing, overlay flavor 2 or direct guest memory was dropped from CMake."""
     defs_set = set(contract_defines)
-    missing = [d for d in ("PSX_PGXP=1", "PSX_OVERLAY_FLAVOR=2") if d not in defs_set]
+    missing = [d for d in ("PSX_PGXP=1", "PSX_OVERLAY_FLAVOR=2", "PSX_DIRECT_GUEST_MEMORY=1") if d not in defs_set]
     if missing:
         raise RuntimeError(
             "PGXP verification FAILED: expected compile defines "
