@@ -1678,6 +1678,31 @@ std::string read_start_refusal(const fs::path& build_dir, fs::file_time_type lau
     return out + body;
 }
 
+// The next start writes psx_last_run_report.json anew, so a crash's is kept as logs\crash.json. Returns where it
+// happened ("nvoglv64.dll+0x1234, ending the game"), or nothing when the game left no crash report.
+std::string keep_crash_report(const fs::path& build_dir, const fs::path& logs_dir, fs::file_time_type launched_at) {
+    std::error_code ec;
+    const fs::path report = build_dir / L"psx_last_run_report.json";
+    const fs::file_time_type written = fs::last_write_time(report, ec);
+    if (ec || written < launched_at) return {};
+    fs::create_directories(logs_dir, ec);
+    fs::copy_file(report, logs_dir / L"crash.json", fs::copy_options::overwrite_existing, ec);
+    std::string text;
+    JsonVal root;
+    if (!read_text_file(report, text, 4 * 1024 * 1024, nullptr) || !parse_json_text(text, root, nullptr)) return {};
+    const JsonVal* seh = root.find("seh");
+    if (!seh || seh->type != JsonVal::Type::Object) return {};
+    const JsonVal* module = seh->find("module");
+    const JsonVal* offset = seh->find("module_offset");
+    const JsonVal* origin = root.find("exit_origin");
+    std::string out = module ? module->as_string() : "";
+    out = out.substr(out.find_last_of("\\/") + 1);   // npos + 1 is 0
+    if (out.empty() || out == "?") out = "an unknown module";
+    if (offset) out += "+" + offset->as_string();
+    if (origin && !origin->as_string().empty() && origin->as_string() != "unknown") out += ", ending the game";
+    return out;
+}
+
 bool write_binary_file(const fs::path& dst, const void* data, size_t size, std::string* err) {
     std::error_code ec;
     fs::create_directories(dst.parent_path(), ec);
@@ -2772,13 +2797,17 @@ RuntimeLaunchResult launch_private_runtime(const RuntimeLaunchRequest& req, Host
     if (exit_code != 0) {
         res.error_message = read_start_refusal(build_dir, launched_at);
         res.refused = !res.error_message.empty();
-        if (!res.refused) res.error_message = "ThrillKillRuntime.exe exited with code " + std::to_string(exit_code) + ".";
+        if (!res.refused) {
+            const std::string where = keep_crash_report(build_dir, req.paths.logs_root, launched_at);
+            res.error_message = "ThrillKillRuntime.exe exited with code " + std::to_string(exit_code) +
+                                (where.empty() ? "." : " in " + where + ".");
+        }
     }
 
     if (logger) {
         logger->log(exit_code == 0 ? "INFO" : "ERROR", "launch",
                     "Private runtime exited with code " + std::to_string(exit_code) +
-                        (res.refused ? ": " + res.error_message : ""));
+                        (exit_code ? ": " + res.error_message : ""));
         if (!captured.empty() && exit_code != 0) {
             logger->log("ERROR", "runtime", captured);
         }

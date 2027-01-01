@@ -188,6 +188,23 @@ index a2eac34..2627f27 100644
  /* True while a CD read is armed with XA/FMV mode bits (or XA already
   * streaming). Netplay uses this to arm no-invent / refuse tip episodes
   * before the first MDEC colour decode — MotK intro invent≠Start at FMV
+diff --git a/runtime/include/crash_trace.h b/runtime/include/crash_trace.h
+index 2c6b8a8..df7797f 100644
+--- a/runtime/include/crash_trace.h
++++ b/runtime/include/crash_trace.h
+@@ -20,6 +20,12 @@ void psx_crash_trace_dump(const char *reason, void *seh_info);
+  * (e.g. "tcp_quit", "sdl_window_close"). An "atexit" report whose
+  * exit_origin is still "unknown" means an untagged exit fired. */
+ void psx_crash_trace_set_exit_origin(const char *origin);
++/* The runtime is shut down and exit(0) follows: once the exit handlers
++ * registered after psx_crash_trace_install_handlers() have run, the process
++ * ends there (Windows). Objects made before main(), worker threads that are
++ * still at work and the graphics driver's own clean-up no longer get a turn;
++ * a fault in them would turn a finished, saved game into a crash. */
++void psx_crash_trace_end_at_exit(void);
+ 
+ /* Terminal stop for deliberate fatal sites (unhandled MMIO access,
+  * trap_crash, fail-fast unknown dispatch). Writes the structured crash
 diff --git a/runtime/include/execution_counts.h b/runtime/include/execution_counts.h
 index 35e974a..32e2cc6 100644
 --- a/runtime/include/execution_counts.h
@@ -2750,6 +2767,42 @@ index b4ea718..53d4915 100644
      pst_r_init(&r, p + prefix, len - prefix);
      if (!pst_r_u32(&r, &magic) || magic != 0x32464443u) return 0;
      for (int n = 0; n < 3; n++) {
+diff --git a/runtime/src/crash_trace.c b/runtime/src/crash_trace.c
+index 74cd398..032ce5e 100644
+--- a/runtime/src/crash_trace.c
++++ b/runtime/src/crash_trace.c
+@@ -273,6 +273,10 @@ static int crash_is_retaddr(uintptr_t v, uintptr_t text_lo, uintptr_t text_hi) {
+     return 0;
+ }
+ 
++/* Reads the whole stack on purpose, so an address-sanitizer build must not stop here. */
++#if defined(__clang__) || defined(__GNUC__)
++__attribute__((no_sanitize_address, noinline))
++#endif
+ static void append_native_stack(char *buf, size_t cap, size_t *pos, uintptr_t start_sp) {
+     HMODULE h = GetModuleHandleW(NULL);
+     uintptr_t mb = (uintptr_t)h;
+@@ -1146,11 +1150,20 @@ static BOOL WINAPI psx_console_ctrl_handler(DWORD type) {
+ }
+ #endif
+ 
++static int s_end_at_exit;
++void psx_crash_trace_end_at_exit(void) { s_end_at_exit = 1; }
++
+ static void psx_atexit_handler(void) {
+     /* FAIL-FAST / SEH already wrote the real report. Overwriting with
+      * reason "atexit" destroyed the jalr dump. */
+     if (g_psx_fatal_reason) return;
+     psx_crash_trace_dump("atexit", NULL);
++#ifdef _WIN32
++    if (s_end_at_exit) {
++        fflush(NULL);
++        TerminateProcess(GetCurrentProcess(), 0);
++    }
++#endif
+ }
+ 
+ void psx_crash_trace_install_handlers(void) {
 diff --git a/runtime/src/crc32.c b/runtime/src/crc32.c
 index ebb1934..b023fca 100644
 --- a/runtime/src/crc32.c
@@ -12971,7 +13024,7 @@ index bb2b1f8..3c4f8af 100644
 + * program. The library has the fuller copy of these functions, so there is only that one. */
 +#include "../../../lib/recomp-net/src/lobby_ws/rnet_ws.c"
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index 7f5b0ef..64981e5 100644
+index 7f5b0ef..c61cb03 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
 @@ -104,6 +104,7 @@ extern "C" uint32_t g_guest_last_store_addr, g_guest_last_store_val;
@@ -13216,7 +13269,7 @@ index 7f5b0ef..64981e5 100644
      if (g_netplay_from_lobby) {
          std::printf("psxrecomp: netplay ended (%s) — returning to lobby\n",
                      origin ? origin : "?");
-@@ -4718,6 +4809,10 @@ static void shutdown_runtime(void) {
+@@ -4718,15 +4809,21 @@ static void shutdown_runtime(void) {
      if (s_drc_ready) { rab_free(&s_drc); s_drc_ready = false; }
      close_controller();
      debug_server_shutdown();
@@ -13227,7 +13280,10 @@ index 7f5b0ef..64981e5 100644
      if (g_vk_active) {
          vk_renderer_shutdown();
          g_vk_active = false;
-@@ -4726,7 +4821,7 @@ static void shutdown_runtime(void) {
+     }
++    psx_stderr_async_shutdown();        /* its own exit handler is older than crash_trace's and no longer runs */
++    psx_crash_trace_end_at_exit();      /* every caller leaves with code 0 */
+ }
  
  /* Tear down the game window/GL/audio after a lobby soft-return. Leaves SDL
   * subsystems and the lobby WebSocket intact for the next launcher session. */
@@ -13236,7 +13292,7 @@ index 7f5b0ef..64981e5 100644
  #if PSX_BOARD_EXTERNAL
      if (!psx_board_flush_saves())
          std::fprintf(stderr, "psxrecomp: board native saves could not be written; prior files preserved\n");
-@@ -4760,7 +4855,12 @@ static void teardown_game_session_keep_lobby(void) {
+@@ -4760,7 +4857,12 @@ static void teardown_game_session_keep_lobby(void) {
      if (sdl_texture) { SDL_DestroyTexture(sdl_texture); sdl_texture = nullptr; }
      sdl_texture_width = sdl_texture_height = 0;
      if (sdl_renderer) { SDL_DestroyRenderer(sdl_renderer); sdl_renderer = nullptr; }
@@ -13250,7 +13306,7 @@ index 7f5b0ef..64981e5 100644
      if (s_headless_gl_window) { SDL_DestroyWindow(s_headless_gl_window); s_headless_gl_window = nullptr; }
      if (sdl_pixel_buf) { std::free(sdl_pixel_buf); sdl_pixel_buf = nullptr; }
      sdl_pixel_buf_capacity = 0;
-@@ -4770,7 +4870,10 @@ static void teardown_game_session_keep_lobby(void) {
+@@ -4770,7 +4872,10 @@ static void teardown_game_session_keep_lobby(void) {
      s_netplay_sim_native_scale = 0;
      gl_renderer_set_cpu_auth_dual(0);
      sw_set_faithful_authority(0);
@@ -13262,7 +13318,7 @@ index 7f5b0ef..64981e5 100644
          psx_lobby_set_ready(0);
          psx_lobby_clear_launch_pending();
  #if defined(PSX_HAS_LOBBY_CLIENT)
-@@ -6628,6 +6731,45 @@ static std::string default_input_ini_text(void) {
+@@ -6628,6 +6733,45 @@ static std::string default_input_ini_text(void) {
          "rs_right = rightx+\n";
  }
  
@@ -13308,7 +13364,7 @@ index 7f5b0ef..64981e5 100644
  static void load_input_config(const char* argv0) {
      set_default_controller_mapping();
  
-@@ -6765,6 +6907,30 @@ static void emit_controller_rumble(void*, uint32_t device, uint16_t low,
+@@ -6765,6 +6909,30 @@ static void emit_controller_rumble(void*, uint32_t device, uint16_t low,
      }
  }
  
@@ -13339,7 +13395,7 @@ index 7f5b0ef..64981e5 100644
  static void close_player(PlayerInput& p) {
      close_player_haptic(p);
      if (p.handle) {
-@@ -6926,15 +7092,25 @@ static void update_controller_rumble(void) {
+@@ -6926,15 +7094,25 @@ static void update_controller_rumble(void) {
          update_jogcon_ffb(s, p, trace);
          uint8_t small = 0, large = 0;
          sio_get_pad_rumble(s, &small, &large);
@@ -13369,7 +13425,7 @@ index 7f5b0ef..64981e5 100644
              if (trace && (!p.rumble_known || p.rumble_small != small ||
                            p.rumble_large != large))
                  std::fprintf(stdout,
-@@ -7047,6 +7223,50 @@ static int assert_sio_pad_profile(int s, bool dev_here) {
+@@ -7047,6 +7225,50 @@ static int assert_sio_pad_profile(int s, bool dev_here) {
      return boot_mode;
  }
  
@@ -13420,7 +13476,7 @@ index 7f5b0ef..64981e5 100644
  /* Open/close SDL handles so they match g_players, and (re)assert each slot's
   * PSX connection + pad type. Safe to call repeatedly (hotplug, boot).
   * While delay-sync netplay is active, SIO connection/type are owned by
-@@ -7078,7 +7298,7 @@ static void refresh_player_devices(void) {
+@@ -7078,7 +7300,7 @@ static void refresh_player_devices(void) {
                  p.guid, active_guid))
              close_player(p);
          if (p.adopted_pad && !p.handle) {
@@ -13429,7 +13485,7 @@ index 7f5b0ef..64981e5 100644
              p.adopted_pad = false;
              p.guid[0] = '\0';
          }
-@@ -7088,6 +7308,22 @@ static void refresh_player_devices(void) {
+@@ -7088,6 +7310,22 @@ static void refresh_player_devices(void) {
              bool other_pad = false;
              for (int o = 0; o < PSX_MAX_PLAYERS; ++o)
                  if (o != s && g_players[o].kind == 2) other_pad = true;
@@ -13452,7 +13508,7 @@ index 7f5b0ef..64981e5 100644
              if (psx_keyboard_seat_should_adopt_pad(s, p.kind, other_pad,
                                                     netplay != 0)) {
                  p.kind = 2;
-@@ -7096,6 +7332,7 @@ static void refresh_player_devices(void) {
+@@ -7096,6 +7334,7 @@ static void refresh_player_devices(void) {
                  open_player(p, s);
                  if (p.handle) {
                      p.adopted_pad = true;
@@ -13460,7 +13516,7 @@ index 7f5b0ef..64981e5 100644
                      std::fprintf(stdout, "psxrecomp runtime: keyboard seat %d "
                                   "adopted controller (instance %d); keyboard "
                                   "binds stay live\n", s + 1, (int)p.instance);
-@@ -7104,6 +7341,13 @@ static void refresh_player_devices(void) {
+@@ -7104,6 +7343,13 @@ static void refresh_player_devices(void) {
                  }
              }
          }
@@ -13474,7 +13530,7 @@ index 7f5b0ef..64981e5 100644
          const bool automatic = live_pad_mode(s);
          const int device = p.steering_wheel ? SIO_PAD_JOGCON : SIO_PAD_DUALSHOCK;
          /* An unrelated hotplug must not reset another controller's mode. */
-@@ -7692,7 +7936,8 @@ static int savestate_resume_inputs_held(void) {
+@@ -7692,7 +7938,8 @@ static int savestate_resume_inputs_held(void) {
      /* A key latched across a focus change must not hold the resume guard. */
      if (keys && host_hotkey_input_focused()) {
          if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] ||
@@ -13484,7 +13540,7 @@ index 7f5b0ef..64981e5 100644
              return 1;
          if (pad_from_keyboard(1) != 0xFFFFu)
              return 1;
-@@ -7984,7 +8229,11 @@ static int capture_pad_slot_view(int s, PsxNetPad* out, bool guarded,
+@@ -7984,7 +8231,11 @@ static int capture_pad_slot_view(int s, PsxNetPad* out, bool guarded,
      /* Opt-in dev merge: P1 is driven by the keyboard AND every connected
       * controller (PSX_DEV_INPUT=1). Default is strict per-slot routing. */
      const bool dev_here = (dev_any_input_enabled() && s == 0);
@@ -13497,7 +13553,7 @@ index 7f5b0ef..64981e5 100644
  
      /* Mapping follows the live controller mode for ordinary local play. */
      /* One source set, consumed by the presentation policy, the button merge and the
-@@ -8032,14 +8281,26 @@ static int capture_pad_slot_view(int s, PsxNetPad* out, bool guarded,
+@@ -8032,14 +8283,26 @@ static int capture_pad_slot_view(int s, PsxNetPad* out, bool guarded,
       * movement or centre drift. Digital mode keeps the stick->D-pad fold. */
      const bool suppress_stick = (eff_analog != 0) || p.steering_wheel ||
                                  host_view;
@@ -13532,7 +13588,7 @@ index 7f5b0ef..64981e5 100644
  
      /* Analog axes. ANALOG and plugin-selected analog feed the raw stick only;
       * the D-pad is never folded in, matching a real DualShock, which keeps
-@@ -8136,7 +8397,20 @@ static int capture_pad_slot_exclusive(int s, PsxNetPad* out, int present_sio_slo
+@@ -8136,7 +8399,20 @@ static int capture_pad_slot_exclusive(int s, PsxNetPad* out, int present_sio_slo
                           : (eff_analog ? SIO_PAD_DUALSHOCK : SIO_PAD_DIGITAL);
  
      const bool suppress_stick = (eff_analog != 0) || p.steering_wheel;
@@ -13554,7 +13610,7 @@ index 7f5b0ef..64981e5 100644
  
      if (!eff_analog && !p.steering_wheel) {
          st[0] = st[1] = st[2] = st[3] = 0x80;
-@@ -8154,6 +8428,12 @@ static int capture_pad_slot_exclusive(int s, PsxNetPad* out, int present_sio_slo
+@@ -8154,6 +8430,12 @@ static int capture_pad_slot_exclusive(int s, PsxNetPad* out, int present_sio_slo
      }
      out->buttons = btn;
      out->lx = st[0]; out->ly = st[1]; out->rx = st[2]; out->ry = st[3];
@@ -13567,7 +13623,7 @@ index 7f5b0ef..64981e5 100644
      out->analog = (uint8_t)frame_type;
      out->connected = 1;
      return 1;
-@@ -8277,6 +8557,7 @@ static bool netplay_test_input(PsxNetPad* out) {
+@@ -8277,6 +8559,7 @@ static bool netplay_test_input(PsxNetPad* out) {
      }
      if (!seed) return false;
      const uint32_t tick = psx_netplay_sim_tick();
@@ -13575,7 +13631,7 @@ index 7f5b0ef..64981e5 100644
      uint32_t x = seed ^ ((tick / 8u) * 2654435761u);
      x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
      x *= 0x846ca68bu; x ^= x >> 16;
-@@ -8529,12 +8810,89 @@ static uint32_t netplay_admit_stall_ms(void) {
+@@ -8529,12 +8812,89 @@ static uint32_t netplay_admit_stall_ms(void) {
      return ms;
  }
  
@@ -13669,7 +13725,7 @@ index 7f5b0ef..64981e5 100644
      static int desync_logged = 0;
      const Uint64 barrier_t0 = SDL_GetTicks64();
      /* Rematch session_reboot is asymmetric: the faster peer reaches admit
-@@ -8586,7 +8944,13 @@ static void netplay_barrier_admit(int override) {
+@@ -8586,7 +8946,13 @@ static void netplay_barrier_admit(int override) {
           * not treat rx silence as disconnect — that was kicking both peers to
           * the lobby mid-load. Same BYE-only policy while LINKING so a rematch
           * peer still booting cannot be false-disconnected at 15s. */
@@ -13684,7 +13740,7 @@ index 7f5b0ef..64981e5 100644
                  (psx_netplay_in_load_barrier() || !running)
                      ? 0u
                      : psx_netplay_running_liveness_timeout_ms())) {
-@@ -8644,7 +9008,7 @@ static void netplay_barrier_admit(int override) {
+@@ -8644,7 +9010,7 @@ static void netplay_barrier_admit(int override) {
              if (psx_return_to_lobby_requested()) goto done;
          } else if (!psx_netplay_in_load_barrier() && running &&
                     progress_t0 != 0 &&
@@ -13693,7 +13749,7 @@ index 7f5b0ef..64981e5 100644
              char stall[64];
              uint32_t sim = 0;
              int lead = 0;
-@@ -8675,7 +9039,15 @@ static void netplay_barrier_admit(int override) {
+@@ -8675,7 +9041,15 @@ static void netplay_barrier_admit(int override) {
              }
          }
          psx_lobby_pump();
@@ -13710,7 +13766,7 @@ index 7f5b0ef..64981e5 100644
              if (!desync_logged) {
                  std::printf("psxrecomp: netplay INPUT desync tick=%u local=%08x remote=%08x — stalled\n",
                              (unsigned)dt, (unsigned)lh, (unsigned)rh);
-@@ -8726,6 +9098,7 @@ static void netplay_barrier_admit(int override) {
+@@ -8726,6 +9100,7 @@ static void netplay_barrier_admit(int override) {
                  capture_local_human_pad(&local);
              }
              netplay_transform_local_pad(&local, override >= 0);
@@ -13718,7 +13774,7 @@ index 7f5b0ef..64981e5 100644
              psx_netplay_stage_local(&local);
          } else if (psx_start_bisect_spin_log() && !g_headless) {
              /* Dense SDL-only samples while admit waits without capture. */
-@@ -8737,6 +9110,7 @@ static void netplay_barrier_admit(int override) {
+@@ -8737,6 +9112,7 @@ static void netplay_barrier_admit(int override) {
          }
          if (psx_netplay_poll_admit()) {
              desync_logged = 0;
@@ -13726,7 +13782,7 @@ index 7f5b0ef..64981e5 100644
              if (admit_t0) {
                  const uint64_t t1 = SDL_GetPerformanceCounter();
                  if (t1 >= admit_t0) s_np_admit_ticks += t1 - admit_t0;
-@@ -8747,6 +9121,8 @@ static void netplay_barrier_admit(int override) {
+@@ -8747,6 +9123,8 @@ static void netplay_barrier_admit(int override) {
          /* Episode snap may have been applied during pump/try_admit without
           * longjmp — flush here (no present-body C++ RAII) before spinning.
           * try_admit refuses to arm needs_advance while resume is pending. */
@@ -13735,7 +13791,7 @@ index 7f5b0ef..64981e5 100644
          freeze_heartbeat_set_paused(0);
          psx_netplay_rb_flush_resume();
          freeze_heartbeat_set_paused(1);
-@@ -8771,7 +9147,7 @@ static void netplay_barrier_admit(int override) {
+@@ -8771,7 +9149,7 @@ static void netplay_barrier_admit(int override) {
  #else
                      const SDL_Keycode key = ev.key.keysym.sym;
  #endif
@@ -13744,7 +13800,7 @@ index 7f5b0ef..64981e5 100644
                          netplay_soft_exit("netplay_barrier_escape");
                          if (psx_return_to_lobby_requested()) goto done;
                      }
-@@ -8797,6 +9173,14 @@ static void netplay_barrier_admit(int override) {
+@@ -8797,6 +9175,14 @@ static void netplay_barrier_admit(int override) {
              (psx_netplay_rb_fmv_media_active() && psx_netplay_rb_active() &&
               !psx_netplay_rb_is_resimulating()))
              netplay_hold_last_present_tick();
@@ -13759,7 +13815,7 @@ index 7f5b0ef..64981e5 100644
          /* Wake on peer UDP (or 1ms timeout). SDL_Delay(1) under dual FMV load
           * often stretches multi-ms and cut MotK netplay intro ~59→~36; Delay(0)
           * busy-spins and can starve the peer (tick-0 hang). */
-@@ -8952,6 +9336,22 @@ static void apply_replay_p1_to_sio(void) {
+@@ -8952,6 +9338,22 @@ static void apply_replay_p1_to_sio(void) {
                         g_replay_p1_sticks[3]);
  }
  
@@ -13782,7 +13838,7 @@ index 7f5b0ef..64981e5 100644
  /* TCP port-2 injection (set_input/press "port":2): a digital pad plugged
   * into port 2 for as long as a test drives it, so headless runs can reach and
   * play two-player modes. Applied after the normal sampling so it wins. */
-@@ -9046,6 +9446,9 @@ static void sample_pad_into_sio(int override) {
+@@ -9046,6 +9448,9 @@ static void sample_pad_into_sio(int override) {
      if (n > PSX_MAX_PLAYERS) n = PSX_MAX_PLAYERS;
      const uint32_t consumer_sim =
          psx_start_consumer_enabled() ? psx_start_consumer_offline_frame() : 0u;
@@ -13792,7 +13848,7 @@ index 7f5b0ef..64981e5 100644
      PadExtHooks hooks = pad_ext_main_hooks();
      for (int s = 0; s < n; s++) {
          PsxNetPad pad;
-@@ -9091,6 +9494,20 @@ static void env_pad_hold_apply(void) {
+@@ -9091,6 +9496,20 @@ static void env_pad_hold_apply(void) {
      }
  }
  
@@ -13813,7 +13869,7 @@ index 7f5b0ef..64981e5 100644
  static void sample_headless_pad_into_sio(int override) {
      if (replay_session_owns_p1()) { apply_replay_p1_to_sio(); return; }
      if (replay_pad_into_sio()) return;
-@@ -9155,6 +9572,9 @@ static void netplay_hold_last_present_tick(void) {
+@@ -9155,6 +9574,9 @@ static void netplay_hold_last_present_tick(void) {
          period = 8u;
      if (period > 33u)
          period = 33u;
@@ -13823,7 +13879,7 @@ index 7f5b0ef..64981e5 100644
  #ifndef PSX_SDL_NO_RENDER
      if (g_gl_active)
          gl_renderer_set_interpolation_suspended(1);
-@@ -9853,11 +10273,27 @@ static void rewind_poll_nav(uint32_t now_ms) {
+@@ -9853,11 +10275,27 @@ static void rewind_poll_nav(uint32_t now_ms) {
      psx_rewind_nav_held(left, right, acc, can, now_ms);
  }
  
@@ -13851,7 +13907,7 @@ index 7f5b0ef..64981e5 100644
          /* A menu can pause before the first guest present. Give its draw
           * callback a blank host frame when no held frame exists, or input
           * handled during draw (including Resume) can never release pause. */
-@@ -10113,7 +10549,7 @@ static void runtime_menu_host_loop(void) {
+@@ -10113,7 +10551,7 @@ static void runtime_menu_host_loop(void) {
          }
          if (!g_headless || g_headless_opengl) rewind_pause_present();
          starvation_watchdog_heartbeat();
@@ -13860,7 +13916,7 @@ index 7f5b0ef..64981e5 100644
      }
      runtime_menu_chord_was = runtime_menu_chord_down();
      psx_sdl_audio_set_paused(sdl_audio_device, 0);
-@@ -10200,6 +10636,8 @@ static void rewind_host_pause_loop(void) {
+@@ -10200,6 +10638,8 @@ static void rewind_host_pause_loop(void) {
   * pushes unless an overlay provider is registered, so titles without one never
   * enter this loop. */
  static void host_pause_service(void);  /* in-game overlay glue (P6), below */
@@ -13869,7 +13925,7 @@ index 7f5b0ef..64981e5 100644
  static bool host_pause_event(const SDL_Event& ev);  /* P3: input sink */
  static bool host_pause_event(const SDL_Event& ev) {
      if (steam_desktop_echo_event(ev)) return true;
-@@ -10207,6 +10645,7 @@ static bool host_pause_event(const SDL_Event& ev) {
+@@ -10207,6 +10647,7 @@ static bool host_pause_event(const SDL_Event& ev) {
  }
  
  static void host_pause_loop(void) {
@@ -13877,7 +13933,7 @@ index 7f5b0ef..64981e5 100644
      psx_local_mouse_begin(sdl_window, false);
      psx_local_mouse_reset();
      freeze_heartbeat_set_paused(1);
-@@ -10231,9 +10670,10 @@ static void host_pause_loop(void) {
+@@ -10231,9 +10672,10 @@ static void host_pause_loop(void) {
              }
          }
          host_pause_service();
@@ -13889,7 +13945,7 @@ index 7f5b0ef..64981e5 100644
      }
      psx_sdl_audio_set_paused(sdl_audio_device, 0);
      freeze_heartbeat_set_paused(0);
-@@ -10577,6 +11017,9 @@ static bool drain_host_events() {
+@@ -10577,6 +11019,9 @@ static bool drain_host_events() {
              const SDL_Scancode scancode = ev.key.keysym.scancode;
              const int key_repeat = ev.key.repeat ? 1 : 0;
  #endif
@@ -13899,7 +13955,7 @@ index 7f5b0ef..64981e5 100644
              if (!key_repeat && host_hotkey_input_focused() &&
                  host_keymap_match_event(HOST_KEYMAP_ANALOG_MODE, key, scancode, mod)) {
                  toggle_live_pad_mode(0);
-@@ -10589,7 +11032,7 @@ static bool drain_host_events() {
+@@ -10589,7 +11034,7 @@ static bool drain_host_events() {
                  mouse_capture_toggle();
                  continue;
              }
@@ -13908,15 +13964,16 @@ index 7f5b0ef..64981e5 100644
                  netplay_soft_exit("netplay_escape");
                  return false;
              }
-@@ -11142,6 +11585,7 @@ static void replay_exit(int status, const char *origin) {
+@@ -11142,6 +11587,8 @@ static void replay_exit(int status, const char *origin) {
      }
      std::fflush(stdout);
      psx_crash_trace_set_exit_origin(origin);
 +    if (g_gl_active) gl_renderer_render_thread_stop();   /* as in shutdown_runtime */
++    if (!status) psx_crash_trace_end_at_exit();
      std::exit(status);
  }
  
-@@ -11161,8 +11605,10 @@ static ReplayFrontendConfig replay_startup_config() {
+@@ -11161,8 +11608,10 @@ static ReplayFrontendConfig replay_startup_config() {
      c.verdict_path = g_replay_cli_verdict ? g_replay_cli_verdict : std::getenv("PSX_REPLAY_VERDICT");
      c.record_path = std::getenv("PSX_REPLAY_RECORD_FILE");
      const char *boot = std::getenv("PSX_REPLAY_RECORD_BOOT");
@@ -13929,7 +13986,7 @@ index 7f5b0ef..64981e5 100644
      const char *exit = std::getenv("PSX_REPLAY_EXIT_AT_END");
      c.exit_at_end = exit && std::strcmp(exit, "1") == 0;
      const char *fast = std::getenv("PSX_REPLAY_FAST");
-@@ -11314,6 +11760,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -11314,6 +11763,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
      extern uint64_t s_frame_count;
      s_frame_count++;
  #endif
@@ -13937,7 +13994,7 @@ index 7f5b0ef..64981e5 100644
      debug_server_history_frame();
      /* TCP input commands are available in lean builds too. Consume each
       * port once per guest frame so acknowledged presses reach the pads. */
-@@ -11486,6 +11933,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -11486,6 +11936,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
              host_osd_push("Disc unavailable. Open game menu to choose another.", 5000);
      }
      if (g_headless && psx_runtime_menu_is_open()) runtime_menu_host_loop();
@@ -13945,7 +14002,7 @@ index 7f5b0ef..64981e5 100644
  #ifndef PSX_NO_DEBUG_TOOLS
      /* Publish after the debug handler has replied, at the same host boundary
       * as other posted menu actions. Never abandon a live command callback. */
-@@ -11583,7 +12031,9 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -11583,7 +12034,9 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
              else
                  sample_pad_into_sio(override);
              apply_input_override_port2(override_p2);
@@ -13955,7 +14012,7 @@ index 7f5b0ef..64981e5 100644
          }
          if (!psx_selfcheck_input_locked()) {
  #ifdef PSX_SPEEDRUN
-@@ -11955,24 +12405,29 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -11955,24 +12408,29 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
           * semantics) — the mid-frame re-sample would fork the resim. */
          if (g_low_latency_input && !psx_selfcheck_input_locked()) {
              SDL_GameControllerUpdate();  /* refresh pad state after the wait */
@@ -13990,7 +14047,7 @@ index 7f5b0ef..64981e5 100644
              latency_ring_restamp_input();
  #if PSX_HAS_DIAGNOSTIC_RINGS
              latency_ring_buttons(sio_get_pad_buttons_slot(0));
-@@ -12214,10 +12669,21 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12214,10 +12672,21 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
          if (g_gl_active && g_gl_fbo_present && !di.depth24 &&
              (!local_viewport_crop || local_viewport_wide) && !game_view) {
              if (!wide_present || psx_presentation_gpu_wide_display_rate_requested()) {
@@ -14014,7 +14071,7 @@ index 7f5b0ef..64981e5 100644
                      !turbo_load_paced && !psx_netplay_active() &&
                      !psx_selfcheck_resim_active() && present_should_wall_pace() &&
                      g_frame_period_ms > 0.0) {
-@@ -12236,17 +12702,23 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12236,17 +12705,23 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
                      const char *value = std::getenv("PSX_GEOMETRY_DISPLAY_RATE");
                      return value && std::strcmp(value, "1") == 0;
                  }();
@@ -14042,7 +14099,7 @@ index 7f5b0ef..64981e5 100644
                      const uint64_t counter = SDL_GetPerformanceCounter();
                      const uint64_t frequency = SDL_GetPerformanceFrequency();
                      const uint64_t next = s_frame_pacer.next_deadline;
-@@ -12254,9 +12726,13 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12254,9 +12729,13 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
                      if (frequency && next > counter) {
                          const auto remaining = (uint64_t)((double)(next - counter) * 1e9 / frequency);
                          const uint64_t now = rt_now_ns();
@@ -14058,7 +14115,7 @@ index 7f5b0ef..64981e5 100644
                      }
                  }
              }
-@@ -12550,7 +13026,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12550,7 +13029,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
       * emulation to ~0.7 fps for minutes (freeze dump 1781045865:
       * 8/8 main-thread samples inside wglSwapBuffers). If presents
       * block pathologically several times in a row, drop driver vsync
@@ -14067,7 +14124,7 @@ index 7f5b0ef..64981e5 100644
      {
          latency_ring_mark(LAT_SWAP_BEGIN);
          const Uint64 t0 = SDL_GetPerformanceCounter();
-@@ -12565,7 +13041,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12565,7 +13044,7 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
                  SDL_RenderSetVSync(sdl_renderer, 0) == 0) {
                  psx_present_disable_vsync();
              }
@@ -14076,7 +14133,7 @@ index 7f5b0ef..64981e5 100644
      }
      }
  #endif
-@@ -12576,6 +13052,15 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
+@@ -12576,6 +13055,15 @@ static NetplayVblankEpilogue sdl_vblank_present_body(void) {
   * before pacing, so the render thread draws while the guest waits). */
  static void render_thread_vblank(void) {
  #ifndef PSX_SDL_NO_RENDER
@@ -14092,7 +14149,7 @@ index 7f5b0ef..64981e5 100644
      if (!g_render_thread) return;
      if (!s_render_thread_tried) {
          s_render_thread_tried = 1;
-@@ -12769,7 +13254,8 @@ static void video_res_refresh_capable(void) {
+@@ -12769,7 +13257,8 @@ static void video_res_refresh_capable(void) {
  /* Other restart-only settings still compare against boot. Resolution compares
   * against its last confirmed application, including after a live A -> B. */
  static unsigned video_restart_bits(const PsxHostVideoSettings *boot,
@@ -14102,7 +14159,7 @@ index 7f5b0ef..64981e5 100644
      if (!boot || !next) return 0;
      PsxHostVideoSettings applied = *boot;
      {
-@@ -12778,7 +13264,7 @@ static unsigned video_restart_bits(const PsxHostVideoSettings *boot,
+@@ -12778,7 +13267,7 @@ static unsigned video_restart_bits(const PsxHostVideoSettings *boot,
          applied.supersample_milli = g_video_res_applied_ss;
      }
      return psx_host_video_restart_bits_backend(
@@ -14111,7 +14168,7 @@ index 7f5b0ef..64981e5 100644
  }
  
  extern "C" void psx_video_resolution_applied(int *ir, int *ss_milli, int *live_capable,
-@@ -12882,6 +13368,7 @@ extern "C" unsigned psx_video_apply_live(const PsxHostVideoSettings *next) {
+@@ -12882,6 +13371,7 @@ extern "C" unsigned psx_video_apply_live(const PsxHostVideoSettings *next) {
      if ((m & PSX_VIDEO_LIVE_VSYNC) && next->vsync >= -1 && next->vsync <= 2) {
          g_video_vsync = next->vsync;
          g_mod_owned_baseline.values.video_vsync = g_video_vsync;
@@ -14119,7 +14176,7 @@ index 7f5b0ef..64981e5 100644
          apply_present_cadence();
          log_present_cadence();
      }
-@@ -12895,6 +13382,17 @@ extern "C" unsigned psx_video_apply_live(const PsxHostVideoSettings *next) {
+@@ -12895,6 +13385,17 @@ extern "C" unsigned psx_video_apply_live(const PsxHostVideoSettings *next) {
              dynres = psx_ir_is_auto(ir) ? 1 : 0;
          }
          (void)video_resolution_apply_live(ir, dynres, next->supersample_milli);
@@ -14137,7 +14194,7 @@ index 7f5b0ef..64981e5 100644
      }
      if ((m & PSX_VIDEO_LIVE_FRAME_GEN) && g_gl_active) {
          g_frame_generation = 0; /* retired legacy presentation */
-@@ -13424,6 +13922,8 @@ extern "C" int psx_dynres_status_json(char *out, int cap) {
+@@ -13424,6 +13925,8 @@ extern "C" int psx_dynres_status_json(char *out, int cap) {
  static void sdl_vblank_present(void) {
      sync_guest_cadence_to_video_standard();
      NetplayVblankEpilogue ep = sdl_vblank_present_body();
@@ -14146,7 +14203,7 @@ index 7f5b0ef..64981e5 100644
      render_thread_vblank();
      /* Selfcheck span-end rewind: after present-body C++ RAII, before any
       * further guest progress. Longjmps on success — keeps every resim load
-@@ -13432,12 +13932,13 @@ static void sdl_vblank_present(void) {
+@@ -13432,12 +13935,13 @@ static void sdl_vblank_present(void) {
      dynres_tick();   /* after the present: a scale step lands between frames */
      if (!ep.do_epilogue)
          return;
@@ -14162,7 +14219,7 @@ index 7f5b0ef..64981e5 100644
          return;
      if (psx_netplay_is_resimulating() || psx_netplay_rb_tip_holding())
          return;
-@@ -19433,18 +19934,20 @@ void mh_video_get(PsxHostVideoSettings* out) {
+@@ -19433,18 +19937,20 @@ void mh_video_get(PsxHostVideoSettings* out) {
  unsigned mh_restart_bits(const PsxHostVideoSettings& next) {
      std::lock_guard<std::mutex> lk(g_ovl_mu);
      const PsxHostVideoSettings now = g_ovl_video_current;
@@ -14186,7 +14243,7 @@ index 7f5b0ef..64981e5 100644
      /* In a netplay match only presentation applies live (psx_video_apply_live);
       * the rest waits for the next session. */
      if (g_ovl_netplay &&
-@@ -20067,6 +20570,58 @@ extern "C" int psx_debug_menu_host_json(char* out, size_t cap) {
+@@ -20067,6 +20573,58 @@ extern "C" int psx_debug_menu_host_json(char* out, size_t cap) {
              ? -1 : controller_map[4].sources[0].id);
  }
  
@@ -14245,7 +14302,7 @@ index 7f5b0ef..64981e5 100644
  #ifndef PSX_NO_DEBUG_TOOLS
  /* Exercise the normal teardown/commit/activation/boot boundary in one
   * process, without requiring an online lobby or editing guest state. */
-@@ -20100,6 +20655,10 @@ static void recomp_overlay_detach(void) {
+@@ -20100,6 +20658,10 @@ static void recomp_overlay_detach(void) {
      psx_runtime_menu_set_fallback_enabled(1);
  }
  
@@ -14256,7 +14313,7 @@ index 7f5b0ef..64981e5 100644
  static void host_pause_service(void) {
      if (!g_ovl_on) return;
      mh_refresh_snapshot();
-@@ -20112,8 +20671,38 @@ static void host_pause_service(void) {
+@@ -20112,8 +20674,38 @@ static void host_pause_service(void) {
          }
          std::fprintf(stdout, "psxrecomp: in-game menu disc %d -> %d\n", disc, rc);
      }
@@ -14297,7 +14354,7 @@ index 7f5b0ef..64981e5 100644
      if (want && !g_ovl_pause_held) g_ovl_pause_held = psx_host_pause_push("overlay") != 0;
      else if (!want && g_ovl_pause_held) { psx_host_pause_pop(); g_ovl_pause_held = false; }
      PsxHostVideoSettings video{};
-@@ -20479,6 +21068,8 @@ int main(int argc, char** argv) {
+@@ -20479,6 +21071,8 @@ int main(int argc, char** argv) {
       * supplied via --game). -1 = "not set on the CLI". */
      int         cli_debug_port = -1;
      int         cli_renderer   = -1;   /* 0=software 1=opengl 2=vulkan */
@@ -14306,7 +14363,7 @@ index 7f5b0ef..64981e5 100644
      const char* cli_window_title = nullptr;  /* label windows in a fleet */
      const char* cli_netplay_query = nullptr; /* --netplay-query <request> */
      const char* cli_memcard_dir = nullptr;   /* isolate writable state in a fleet */
-@@ -20575,6 +21166,54 @@ int main(int argc, char** argv) {
+@@ -20575,6 +21169,54 @@ int main(int argc, char** argv) {
              if      (std::strcmp(r, "software") == 0) cli_renderer = 0;
              else if (std::strcmp(r, "opengl")   == 0) cli_renderer = 1;
              else if (std::strcmp(r, "vulkan")   == 0) cli_renderer = 2;
@@ -14361,7 +14418,7 @@ index 7f5b0ef..64981e5 100644
          } else if (std::strcmp(argv[i], "--window-title") == 0 && i + 1 < argc) {
              cli_window_title = argv[++i];
          } else if (std::strcmp(argv[i], "--netplay-query") == 0 && i + 1 < argc) {
-@@ -21419,6 +22058,7 @@ int main(int argc, char** argv) {
+@@ -21419,6 +22061,7 @@ int main(int argc, char** argv) {
                               "only; the player setting overrides)\n");
              if (!gc.runtime.select_shortcuts) {
                  g_title_select_shortcuts = 0;
@@ -14369,7 +14426,7 @@ index 7f5b0ef..64981e5 100644
                  g_hotkey_pad_rewind = 0;
                  g_hotkey_pad_save_state_menu = 0;
                  g_hotkey_pad_fast_forward = 0;
-@@ -23156,6 +23796,30 @@ int main(int argc, char** argv) {
+@@ -23156,6 +23799,30 @@ int main(int argc, char** argv) {
          g_vertical_trim = 0;
          g_trim_in_widescreen = false;
          mod_runtime_activate_plugins();
@@ -14400,7 +14457,7 @@ index 7f5b0ef..64981e5 100644
  #ifdef PSX_SPEEDRUN
          if (!psx_mod_feature_active(PSX_RUN_ID, "recording") || netplay) {
              std::fprintf(stderr, "psxrecomp: speedrun requires local recording.\n");
-@@ -23179,11 +23843,11 @@ int main(int argc, char** argv) {
+@@ -23179,11 +23846,11 @@ int main(int argc, char** argv) {
              std::fprintf(stderr, "psxrecomp: cannot establish save-state scope: %s\n", save_error.c_str());
              return false;
          }
@@ -14417,7 +14474,7 @@ index 7f5b0ef..64981e5 100644
          const PSXModNetplayProfile* profile = psx_mod_netplay_profile();
          if (netplay && profile && profile->fixed_aspect_mask) {
              const int index = psx_mod_netplay_aspect();
-@@ -23293,6 +23957,10 @@ session_reboot:
+@@ -23293,6 +23960,10 @@ session_reboot:
  #endif
      s_replay_guest_restored = false;
      g_ovl_session_disc = resolved_disc.string();
@@ -14428,7 +14485,7 @@ index 7f5b0ef..64981e5 100644
      ovl_look_posted_reset();
      /* A new backend/session must not inherit the prior applied settings or
       * a refused live request. Capture its boot baseline again on first read. */
-@@ -23336,6 +24004,7 @@ session_reboot:
+@@ -23336,6 +24007,7 @@ session_reboot:
          extern int g_call_unit_depth;
          extern int g_psx_dispatch_depth;
          s_frame_count = 0;
@@ -14436,7 +14493,7 @@ index 7f5b0ef..64981e5 100644
          g_debug_current_func_addr = 0;
          g_debug_last_store_pc = 0;
          /* Soft-exit mid-call can skip the depth restore if the longjmp path
-@@ -23734,9 +24403,12 @@ session_reboot:
+@@ -23734,9 +24406,12 @@ session_reboot:
      }
      /* SPU float-shadow gate must be set before spu_init() (which runs
       * spu_shadow_reset()). Default OFF; PSX_AUDIO_SHADOW env overrides. */
@@ -14452,7 +14509,7 @@ index 7f5b0ef..64981e5 100644
      spu_init();
      cdrom_init(disc_path_str.empty() ? NULL : disc_path_str.c_str());
  
-@@ -23947,6 +24619,8 @@ session_reboot:
+@@ -23947,6 +24622,8 @@ session_reboot:
          else if (disc_speed == "2x") divisor = 2;
          if (g_mod_disc_speed_divisor >= 0)
              divisor = g_mod_disc_speed_divisor;
@@ -14461,7 +14518,7 @@ index 7f5b0ef..64981e5 100644
          /* Store for post-BIOS application; boot always runs at 1x so the
           * BIOS disc-init sequence sees correct timing. */
          cdrom_set_game_speed(divisor);
-@@ -24131,6 +24805,8 @@ session_reboot:
+@@ -24131,6 +24808,8 @@ session_reboot:
                              "cannot start.\n\nSDL_Init: ") + SDL_GetError());
          }
      }
@@ -14470,7 +14527,7 @@ index 7f5b0ef..64981e5 100644
      load_input_config(argv[0]);
      /* The launcher / settings.toml / game.toml deadzone (when set) is the
       * user-facing authority; apply it over the input.ini value here, after
-@@ -24169,6 +24845,8 @@ session_reboot:
+@@ -24169,6 +24848,8 @@ session_reboot:
                  cfg.channels    = 2;
                  cfg.source_rate = 44100.0;            /* SPU render rate */
                  cfg.host_rate   = (double)have.freq;  /* actual device rate */
@@ -14479,7 +14536,7 @@ index 7f5b0ef..64981e5 100644
                  cfg.target_ms   = (double)resolved_audio_buffer_ms;
  #if PSX_HAS_DIAGNOSTIC_RINGS
                  s_drc_diagnostics = {};
-@@ -24249,7 +24927,8 @@ session_reboot:
+@@ -24249,7 +24930,8 @@ session_reboot:
          psx_capture_size(&cw, &ch);
          if (cw > 0 && ch > 0) { game_w = cw; game_h = ch; }
      }
@@ -14489,7 +14546,7 @@ index 7f5b0ef..64981e5 100644
          window_title.c_str(),
          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
          game_w, game_h,
-@@ -24261,15 +24940,17 @@ session_reboot:
+@@ -24261,15 +24943,17 @@ session_reboot:
              std::string("The game window could not be created, so the game "
                          "cannot start.\n\nSDL_CreateWindow: ") + SDL_GetError());
      }
@@ -14511,7 +14568,7 @@ index 7f5b0ef..64981e5 100644
  
      /* No maximise: the default size (window_size.h) leaves a third of the
       * usable height free, so the client plus title bar and borders fits on
-@@ -24309,8 +24990,10 @@ session_reboot:
+@@ -24309,8 +24993,10 @@ session_reboot:
  #ifndef PSX_NO_DEBUG_TOOLS
          /* Live A/B keys: allocate the surfaces at the Match display scale
           * (the ceiling) so key 1 can step the internal scale at run time,
@@ -14524,7 +14581,7 @@ index 7f5b0ef..64981e5 100644
          const int dbg_start_scale = g_video_requested_scale > 0 ? g_video_requested_scale : 1;
          if (dbg_live_scale) {
              const int ds = psx_resolve_internal_scale(
-@@ -24329,9 +25012,6 @@ session_reboot:
+@@ -24329,9 +25015,6 @@ session_reboot:
          gl_renderer_set_post_shader(g_video_post_shader.c_str());
          g_gl_active = (gl_renderer_init_context(sdl_window) != 0);
          dynres_setup();
@@ -14534,7 +14591,7 @@ index 7f5b0ef..64981e5 100644
          if (dbg_live_scale && g_gl_active) {
              if (!dynres_requested()) g_dynres.active = false;
              const int ceil_s = gl_renderer_dynamic_resolution_ceiling();
-@@ -24340,6 +25020,12 @@ session_reboot:
+@@ -24340,6 +25023,12 @@ session_reboot:
              std::fprintf(stdout, "psxrecomp: debug toggles: surfaces at %dx, "
                           "starting at %dx (keys 0-9)\n", ceil_s, dbg_start_scale);
          }
@@ -14547,7 +14604,7 @@ index 7f5b0ef..64981e5 100644
  
          /* Bezel artwork (Mods): load after the GL context exists. */
          if (!g_bezel_path.empty() && g_gl_active) {
-@@ -24560,6 +25246,10 @@ session_reboot:
+@@ -24560,6 +25249,10 @@ session_reboot:
                          nid.netplay_detail.empty()
                              ? "TOC fingerprint missing or policy failed"
                              : nid.netplay_detail.c_str());
@@ -14558,7 +14615,7 @@ index 7f5b0ef..64981e5 100644
                      return refuse_start("netplay_disc", "Disc not valid for online play",
                          "This disc image cannot be used for online play, so the "
                          "match cannot start.\n\n" +
-@@ -24654,7 +25344,10 @@ session_reboot:
+@@ -24654,7 +25347,10 @@ session_reboot:
      }
  #endif
      if(net_cfg.enabled&&!psx_host_fp_environment_set_default()){
@@ -14570,7 +14627,7 @@ index 7f5b0ef..64981e5 100644
      }
      /* Initialize CPU state. */
      CPUState cpu;
-@@ -24832,6 +25525,8 @@ session_reboot:
+@@ -24832,6 +25528,8 @@ session_reboot:
                  return 2;
              }
              s_capture_load_pending = true;
@@ -14579,7 +14636,7 @@ index 7f5b0ef..64981e5 100644
          } else if (const char *ls = std::getenv("PSX_LOAD_SLOT"); ls && *ls) {
              /* Headless slot loads still use the next safe block boundary. */
              char *end = nullptr;
-@@ -25044,6 +25739,10 @@ session_reboot:
+@@ -25044,6 +25742,10 @@ session_reboot:
              if(psx_bios_active==psx_bios_builtin_registry[i])builtin_bios=psx_bios_active;
          const uint32_t initialized=(cpu.read_word&&cpu.write_word&&cpu.read_half&&cpu.write_half&&
              cpu.read_byte&&cpu.write_byte)?psx_host_compiled_backend():0u;
@@ -14590,7 +14647,7 @@ index 7f5b0ef..64981e5 100644
          std::string host_error;
          const bool host_ok=psx_install_required_host_profile(net_cfg,initialized,builtin_bios,
              g_gl_active?1:(g_vk_active?2:0),psx_mod_texture_banks_supported(),host_error);
-@@ -25052,11 +25751,17 @@ session_reboot:
+@@ -25052,11 +25754,17 @@ session_reboot:
              static char host_reason[256];
              std::snprintf(host_reason,sizeof host_reason,"%s",host_ok?netplay_start_failure(nrc,net_cfg):host_error.c_str());
              psx_lobby_set_last_error(host_reason);
@@ -14609,7 +14666,7 @@ index 7f5b0ef..64981e5 100644
      }
  
      /* Delay-sync: do not free-run boot while HELLO/START is in flight.
-@@ -25194,8 +25899,49 @@ session_reboot:
+@@ -25194,8 +25902,49 @@ session_reboot:
  soft_return_lobby:
      /* Netplay soft-exit: tear down the match, keep the lobby seat, and reopen
       * the launcher on the LOBBY room so every peer can rematch. */
@@ -14660,7 +14717,7 @@ index 7f5b0ef..64981e5 100644
  #ifndef PSX_NO_DEBUG_TOOLS
      if (const int restart = s_debug_restart_disc.exchange(0)) {
          if (const int disc = restart - 1) {
-@@ -25448,11 +26194,11 @@ soft_return_lobby:
+@@ -25448,11 +26197,11 @@ soft_return_lobby:
                  {
                      const PsxLobbyMatchCaps* caps = psx_lobby_match_caps();
                      if (caps && caps->valid) {
@@ -14674,7 +14731,7 @@ index 7f5b0ef..64981e5 100644
                          g_lnch_multitap_analog = multitap_analog ? 1 : 0;
                          sio_set_multitap_analog(multitap_analog ? 1 : 0);
                      }
-@@ -25576,12 +26322,12 @@ soft_return_lobby:
+@@ -25576,12 +26325,12 @@ soft_return_lobby:
                  psx_jogcon_ffb_set_player_enabled(ls.jogcon_force_feedback);
  #endif
  #if defined(RECOMP_LAUNCHER_HAS_MULTITAP_ANALOG)
@@ -20284,6 +20341,19 @@ index 63c64eb..57b6313 100644
                   (len < current && len + mode_bytes == current) ||
                   (len < current && len + mode_bytes + jogcon_bytes == current) ||
                   (len < current &&
+diff --git a/runtime/src/speedrun.cpp b/runtime/src/speedrun.cpp
+index 86767d5..9615df5 100644
+--- a/runtime/src/speedrun.cpp
++++ b/runtime/src/speedrun.cpp
+@@ -117,7 +117,7 @@ void speedrun_tick(uint32_t sequence, uint16_t buttons) {
+             bool advance = same && uint8_t(current.step_id - last.step_id) == 2;
+             activity << sequence << ',' << current.field_id << ',' << unsigned(current.step_id)
+                      << ',' << unsigned(current.fraction) << ',' << down << ',' << released
+-                     << ',' << advance << '\n';
++                     << ',' << advance << std::endl;
+         }
+         last = current;
+         if (!activity) speedrun_failure("cannot write movement.csv");
 diff --git a/runtime/src/spu.c b/runtime/src/spu.c
 index f41bc0a..58227e6 100644
 --- a/runtime/src/spu.c
