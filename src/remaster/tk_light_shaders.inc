@@ -137,12 +137,13 @@ layout(local_size_x=32) in; const int N=20; int count(){ return u_gn.x*u_gn.y*u_
 vec3 ray(int id,int i){ uint s=seedAt(ivec2(id,7),3u); float t0=rnd(s),t1=rnd(s), z=1.0-2.0*fract((float(i)+t0)/float(N)), f=6.2831853*fract(float(i)*.61803399+t1), q=sqrt(max(0.0,1.0-z*z)); return vec3(q*cos(f),z,q*sin(f)); }
 )";
 static const char k_probe_cs[] = R"(
+uniform int u_fresh;   /* No indirect light until the first gather has populated this room. */
 void main(){ int k=int(gl_GlobalInvocationID.x), id=k/N; if(id>=count()) return; ivec3 c=ivec3(id%u_gn.x,id/(u_gn.x*u_gn.z),(id/u_gn.x)%u_gn.z); uint s=seedAt(ivec2(k,7),4u); vec3 o=u_glo+vec3(c)*u_gstep, d=ray(id,k%N); Hit h=trace(o,d,.001,30.0,false); vec4 L=vec4(0,0,0,1);
-  if(h.tri<0) L.rgb=sky(d); else { Surf p=surfAt(o,d,h,4.5); if(p.back) L.a=0.0; else L.rgb=min(p.emi*.65+p.alb*(direct(p.p,p.n,s)+room(p.p,p.n)),vec3(8)); } probes[count()*4+k]=L; })";
+  if(h.tri<0) L.rgb=sky(d); else { Surf p=surfAt(o,d,h,4.5); if(p.back) L.a=0.0; else { vec3 bounce=u_fresh!=0?vec3(0):room(p.p,p.n); L.rgb=min(p.emi*.65+p.alb*(direct(p.p,p.n,s)+bounce),vec3(8)); } } probes[count()*4+k]=L; })";
 static const char k_gather_cs[] = R"(
 uniform int u_fresh; uniform float u_quick;      /* the least a new picture counts */
 void main(){ int id=int(gl_GlobalInvocationID.x); if(id>=count()) return; int a=id*4; vec4 R=vec4(0),G=vec4(0),B=vec4(0); float back=0.0; for(int i=0;i<N;i++){ vec4 L=probes[count()*4+id*N+i]; back+=1.0-L.a; vec4 e=vec4(1,ray(id,i)); R+=L.r*e; G+=L.g*e; B+=L.b*e; }
-  float n=max(float(N)-back,1.0); vec4 w=probes[a+3]; if(u_fresh!=0) w=vec4(0); w.y=min(w.y+1.0,48.0); float k=max(1.0/w.y,max(.021,u_quick)), ok=back>float(N)*.3?0.0:1.0; w.x=mix(w.x,ok,k);
+  float n=max(float(N)-back,1.0); vec4 w=u_fresh!=0?vec4(0):probes[a+3]; w.y=min(w.y+1.0,48.0); float k=max(1.0/w.y,max(.021,u_quick)), ok=back>float(N)*.3?0.0:1.0; w.x=mix(w.x,ok,k);
   if(ok>0.0){ probes[a]=u_fresh!=0?R/n:mix(probes[a],R/n,k); probes[a+1]=u_fresh!=0?G/n:mix(probes[a+1],G/n,k); probes[a+2]=u_fresh!=0?B/n:mix(probes[a+2],B/n,k); } else if(u_fresh!=0) probes[a]=probes[a+1]=probes[a+2]=vec4(0); probes[a+3]=w; })";
 
 /* --- material buffer -------------------------------------------------------- */
@@ -162,8 +163,9 @@ uniform sampler2D u_scene,u_depth,u_alb,u_nrm,u_mat,u_gain,u_bare; uniform int u
 layout(early_fragment_tests) in;
 #define OPEN(d)
 #else
-layout(r16i,binding=5) uniform writeonly iimage2D i_open;
-#define OPEN(d) imageStore(i_open,px,ivec4(d))
+layout(r32i,binding=5) uniform coherent iimage2D i_open;
+/* Overlapping cutouts can reach the same pixel in any order. */
+#define OPEN(d) imageAtomicMin(i_open,px,d)
 #endif
 /* how far the picture is faded | light that burns in front of the set: weight, place, area, colour */
 layout(std430,binding=5) buffer FB{ uint f_w,f_x,f_y,f_z,f_area,f_r,f_g,f_b; }; uniform float u_show; uniform int u_ownfx; struct Lamp{ vec4 p,c,d,k; }; layout(std430,binding=3) readonly buffer QB{ Lamp lamps[]; };      /* as LB in k_lights */
@@ -347,9 +349,9 @@ out vec2 v_uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); v_uv=
 /* What has no model (debris, weapons, sparks) takes its shape from the console's depth; the
  * cracks between console polygons take their neighbour's surface. First decide, then write. */
 static const char k_find_cs[] = R"(
-layout(local_size_x=8,local_size_y=8) in; layout(r16i,binding=0) uniform iimage2D i_do; uniform sampler2D u_depth,u_z,u_scene; uniform int u_shut;      /* 1: a closed room, nothing is seen past its walls */
+layout(local_size_x=8,local_size_y=8) in; layout(r32i,binding=0) uniform iimage2D i_do; uniform sampler2D u_depth,u_z,u_scene; uniform int u_shut;      /* 1: a closed room, nothing is seen past its walls */
 float Z(ivec2 p){ return texelFetch(u_z,clamp(p,ivec2(0),ivec2(u_px)-1),0).r; }
-void main(){ ivec2 p=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(p,ivec2(u_px)))) return; float g=texelFetch(u_z,p,0).r, s=texelFetch(u_depth,p,0).r; int o=0,was=imageLoad(i_do,p).r; float k=u_px.y/1080.0; ivec2 side=ivec2(0);
+void main(){ ivec2 p=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(p,ivec2(u_px)))) return; float g=texelFetch(u_z,p,0).r, s=texelFetch(u_depth,p,0).r; int o=0,was=imageLoad(i_do,p).r; if(was==0x7fffffff) was=0; float k=u_px.y/1080.0; ivec2 side=ivec2(0);
   if(was>0&&s>.5&&abs(float(was)/800.0-s/512.0)<.04+.012*s/512.0){ imageStore(i_do,p,ivec4(0)); return; } if(was>0&&s<=.5&&g<=0.0){ imageStore(i_do,p,ivec4(0)); return; } if(was<0) s=0.0;      /* a fighter: rounder now than the console drew him */
   if(s>.5&&g>s/512.0+.03&&u_fires>0&&flame(wp((vec2(p)+.5)/u_px,s/512.0),texelFetch(u_scene,p,0).rgb)) s=0.0;
   if(s>.5){ s/=512.0; float tol=.035+.009*s; if(g<=0.0||s<g-tol){ o=1; for(int a=0;a<16&&o==1;a++){ float t=float(a%8)*.7854,r=(a<8?1.2:2.4)*max(k,.8); ivec2 v=ivec2(round(vec2(cos(t),sin(t))*r)); float q=Z(p+v); if(q>0.0&&abs(q-s)<tol*1.5){ o=g<=0.0?2:0; side=v; } }
@@ -371,7 +373,10 @@ layout(local_size_x=8,local_size_y=8) in; layout(rgba16,binding=0) uniform image
 uniform isampler2D u_do; uniform sampler2D u_scene,u_depth; uniform float u_show;
 float Z(ivec2 p){ return texelFetch(u_depth,clamp(p,ivec2(0),ivec2(u_px)-1),0).r/512.0; }
 void main(){ ivec2 p=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(p,ivec2(u_px)))) return; int k=texelFetch(u_do,p,0).r; if(k==0) return;
-  if(k>1){ k-=2; ivec2 q=p+ivec2(k%128-64,k/128-64); imageStore(i_n,p,imageLoad(i_n,q)); vec4 a=imageLoad(i_a,q),v=imageLoad(i_v,q); float gap=Z(p)>0.0?0.0:smoothstep(2.0,6.0,length(vec2(q-p))*1080.0/u_px.y); if(gap>0.0&&v.w<1.1) v.w=min(v.w,mix(.85,.55,gap));      /* a crack takes the wall beside it; a gap the console left black stays a black joint: one row of texels drawn out over ten pixels is a stack of bars */
+  if(k>1){ k-=2; ivec2 q=clamp(p+ivec2(k%128-64,k/128-64),ivec2(0),ivec2(u_px)-1);
+    /* Never read a neighbour another invocation may be replacing in this dispatch. */
+    if(texelFetch(u_do,q,0).r!=0) return;
+    imageStore(i_n,p,imageLoad(i_n,q)); vec4 a=imageLoad(i_a,q),v=imageLoad(i_v,q); float gap=Z(p)>0.0?0.0:smoothstep(2.0,6.0,length(vec2(q-p))*1080.0/u_px.y); if(gap>0.0&&v.w<1.1) v.w=min(v.w,mix(.85,.55,gap));      /* a crack takes the wall beside it; a gap the console left black stays a black joint: one row of texels drawn out over ten pixels is a stack of bars */
     imageStore(i_a,p,vec4(a.rgb*mix(.8,0.0,gap),a.a*.6)); imageStore(i_m,p,imageLoad(i_m,q)); imageStore(i_v,p,v); imageStore(i_z,p,imageLoad(i_z,q)); return; }
   float z=Z(p); vec2 uv=(vec2(p)+.5)/u_px; vec3 P=wp(uv,z); vec2 e=1.0/u_px; const int r=2; float l=Z(p-ivec2(r,0)),R=Z(p+ivec2(r,0)),d=Z(p-ivec2(0,r)),u=Z(p+ivec2(0,r));
   vec3 dx=abs(l-z)<abs(R-z)&&l>0.0||R<=0.0?P-wp(uv-vec2(r*e.x,0),l):wp(uv+vec2(r*e.x,0),R)-P, dy=abs(d-z)<abs(u-z)&&d>0.0||u<=0.0?P-wp(uv-vec2(0,r*e.y),d):wp(uv+vec2(0,r*e.y),u)-P;

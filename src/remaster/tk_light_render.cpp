@@ -93,7 +93,7 @@ struct Gl {
 #undef X
 };
 constexpr GLenum TEX2D = 0x0DE1, TEXARR = 0x8C1A, TEX3D = 0x806F, FBO = 0x8D40, VBUF = 0x8892, SSBO = 0x90D2, COLOR0 = 0x8CE0, F32 = 0x1406, U8 = 0x1401, DEPTHT = 0x0B71;
-constexpr GLenum COLORBUF = 0x1800, DEPTHBUF = 0x1801, RGBA8 = 0x8058, RGBA16F = 0x881A, RGBA32F = 0x8814, RGBA16 = 0x805B, R32F = 0x822E, R11G11B10F = 0x8C3A, DEPTH32F = 0x8CAC, R16I = 0x8233, RGBA = 0x1908, RW = 0x88BA;
+constexpr GLenum COLORBUF = 0x1800, DEPTHBUF = 0x1801, RGBA8 = 0x8058, RGBA16F = 0x881A, RGBA32F = 0x8814, RGBA16 = 0x805B, R32F = 0x822E, R11G11B10F = 0x8C3A, DEPTH32F = 0x8CAC, R32I = 0x8235, RGBA = 0x1908, RW = 0x88BA;
 constexpr float kFoot = .42f;                /* from a torch's burner up to its lamp   */
 constexpr int kProbes[3] = {12, 7, 12}, kProbeRays = 20;      /* rays of a probe: as N in k_probe_rays */
 constexpr int kLayers = 160, kLayerPx = 256, kMatPx = 128, kGlow = 6, kStamps = 33;
@@ -162,11 +162,21 @@ struct RiteNow {
 
 /* What changes with every picture goes to the card through here: written where the card is done reading, and carried
  * on by the card itself. Sent directly, a megabyte took it longer than all rays to the lamps. */
-struct Ferry { GLuint buf = 0; uint8_t *mem = nullptr; size_t room = 0, at = 0, most = 0; void *done[3] = {}; uint32_t left = 0, due[3] = {}; int turn = 0; };
-/* And the way back: what the card notes down lies in memory the processor reads whenever it likes. The driver works on a thread
- * of its own, and any question to it (an error, a clock, a buffer to be mapped) first waits until that one has done all it was given. */
+struct Ferry {
+    GLuint buf = 0; uint8_t *mem = nullptr;
+    size_t room = 0, at = 0, most = 0;
+    void *done[3] = {}; int turn = 0;
+    bool busy = false;
+    bool can_stage(size_t n) const { return !busy && at + n <= room; }
+};
+/* Coherent maps still need a completion fence before CPU access. */
 struct Notes { GLuint buf = 0; uint8_t *mem = nullptr; };
-constexpr size_t kNoteTold = 4 * kStamps * 8 + 32, kNoteFerry = kNoteTold + 3 * 64, kNotes = kNoteFerry + 3 * 64;      /* the clocks of four pictures, then what three of them say about their flashes, then which ferry has been unloaded */
+constexpr size_t kNoteTold = 4 * kStamps * 8 + 32, kNotes = kNoteTold + 3 * 64;
+constexpr GLenum GPU_COMMANDS_COMPLETE = 0x9117, ALREADY_SIGNALED = 0x911A, CONDITION_SATISFIED = 0x911C;
+bool finished(Gl &g, void *sync) {
+    const GLenum result = g.ClientWaitSync(sync, 0, 0);
+    return result == ALREADY_SIGNALED || result == CONDITION_SATISFIED;
+}
 struct Renderer {
     Gl gl;
     int state = 0;                           /* 0 new, 1 ready, 2 shaders on their way, -1 failed here */
@@ -176,11 +186,11 @@ struct Renderer {
     Tex whole, scene, seen, lens, busy[2];      /* what the console drew: its depth at the window's size, picture and depth at the world's */
     Tex g_n, g_a, g_m, g_v, g_z, g_g, g_d, far_, lit, todo, t0[2], t1, t2, raw[4], hist[2][5], tmp[2][4], mist[2], hdr, steady[2], glow[kGlow], glow_b[kGlow], expo;
     GLuint talb = 0, tmat = 0, white = 0;
-    GLuint b_node = 0, b_tri = 0, b_uv = 0, b_light = 0, b_probe = 0, b_flash = 0, b_told[3] = {}; void *told[3] = {};      /* what the picture says about its flashes, and the way back from the card */
-    Ferry ferry; Notes notes; uint32_t told_is[3] = {};
+    GLuint b_node = 0, b_tri = 0, b_uv = 0, b_light = 0, b_probe = 0, b_flash = 0, b_told[3] = {};
+    Ferry ferry; Notes notes;
     void(GLA *BufferStorage)(GLenum, ptrdiff_t, const void *, unsigned) = nullptr; bool clocks = false;      /* newer than 4.3: null and false without them. clocks: the card writes its times into a buffer itself */
     Flash flash;
-    int told_at = 0; float show = 1;        /* how much of the arena the game shows: it fades behind the result screen */
+    float show = 1;        /* how much of the arena the game shows: it fades behind the result screen */
     int probe_fresh = 0; uint32_t probe_arena = 0;
     size_t cap_node = 0, cap_tri = 0, cap_fx = 0;
     size_t rt_uv_at = 0;
@@ -231,6 +241,7 @@ struct Renderer {
     double last_now = 0, started = 0;
     GLuint query[4][kStamps] = {}; const char *query_name[4][kStamps] = {}; int queries[4] = {};
     bool query_live[4] = {}, query_on = false;
+    void *query_done[4] = {};
     int query_at = 0; const char *mark = nullptr; std::chrono::steady_clock::time_point marked;      /* see stamp() */
     int full_w = 0, full_h = 0, world_w = 0, world_h = 0, ray_w = 0, ray_h = 0;      /* window, world, rays */
     float jit[2] = {}, crisp = 1;            /* the shift of this picture; a pixel of the window in pixels of the world */
@@ -336,7 +347,7 @@ bool texture(Renderer &r, Tex &t, int w, int h, GLenum fmt, bool linear, int lev
     for (const GLenum k : {0x2802u, 0x2803u}) g.TexParameteri(TEX2D, k, 0x812F);
     t.w = w; t.h = h;
     r.whole_fbo = false;
-    if (fmt == DEPTH32F || fmt == R16I) return true;
+    if (fmt == DEPTH32F || fmt == R32I) return true;
     g.BindFramebuffer(FBO, r.fbo);                   /* start from nothing */
     g.FramebufferTexture2D(FBO, COLOR0, TEX2D, t.id, 0);
     const float zero[4] = {};
@@ -379,11 +390,15 @@ void stamp(Renderer &r, const char *name) {
         if (r.query_live[k]) {
             const int n = r.queries[k];
             GLint ok = 1; uint64_t t[kStamps] = {};
-            if (r.clocks) { std::memcpy(t, r.notes.mem + (size_t)k * sizeof t, sizeof t); for (int q = 0; q < n; ++q) ok = ok && t[q]; }
-            else g.GetQueryObjectiv(r.query[k][n - 1], 0x8867, &ok);
-            if (!ok) return;                 /* the card is that far behind: this picture goes unmeasured */
-            if (r.clocks) std::memset(r.notes.mem + (size_t)k * sizeof t, 0, sizeof t);
-            else for (int q = 0; q < n; ++q) g.GetQueryObjectui64v(r.query[k][q], 0x8866, &t[q]);
+            if (void *&done = r.query_done[k]) {
+                if (!finished(g, done)) return;
+                g.DeleteSync(done); done = nullptr;
+                std::memcpy(t, r.notes.mem + (size_t)k * sizeof t, sizeof t);
+            } else {
+                g.GetQueryObjectiv(r.query[k][n - 1], 0x8867, &ok);
+                if (!ok) return;             /* this picture goes unmeasured */
+                for (int q = 0; q < n; ++q) g.GetQueryObjectui64v(r.query[k][q], 0x8866, &t[q]);
+            }
             // Skip incomplete pictures and invalid GPU intervals.
             bool complete = n >= 2 && !r.query_name[k][n - 1] &&
                 !std::strcmp(r.query_name[k][0], "seen") && !std::strcmp(r.query_name[k][n - 2], "film");
@@ -423,7 +438,12 @@ void stamp(Renderer &r, const char *name) {
         r.query_name[k][r.queries[k]] = name;
         g.QueryCounter(r.query[k][r.queries[k]++], 0x8E28);
     }
-    if (!name && r.clocks) { g.BindBuffer(0x9192, r.notes.buf); for (int q = 0; q < r.queries[k]; ++q) g.GetQueryObjectui64v(r.query[k][q], 0x8866, (uint64_t *)(((size_t)k * kStamps + (size_t)q) * 8)); g.BindBuffer(0x9192, 0); }
+    if (!name && r.clocks) {
+        g.BindBuffer(0x9192, r.notes.buf);
+        for (int q = 0; q < r.queries[k]; ++q) g.GetQueryObjectui64v(r.query[k][q], 0x8866, (uint64_t *)(((size_t)k * kStamps + (size_t)q) * 8));
+        g.BindBuffer(0x9192, 0);
+        r.query_done[k] = g.FenceSync(GPU_COMMANDS_COMPLETE, 0);
+    }
     if (!name) { r.query_live[k] = r.queries[k] > 0; r.query_at = (k + 1) & 3; r.query_on = false; }
 }
 float took(const Renderer &r, std::initializer_list<const char *> names) { float ms = 0; for (int s = 0; s < r.rep.stages; ++s) for (const char *n : names) if (!std::strcmp(n, r.rep.stage[s].name)) ms += r.rep.stage[s].ms; return ms; }
@@ -766,50 +786,63 @@ void send(Renderer &r, GLuint to, size_t ofs, const void *p, size_t n) {
     g.BindBuffer(TO, to);
     if (!n) return;
     void *at_ = nullptr;
-    if (f.at + n > f.room) {} else if (g.BindBuffer(FROM, f.buf); f.mem) at_ = f.mem + (size_t)f.turn * f.room + f.at;
-    else at_ = g.MapBufferRange(FROM, (ptrdiff_t)((size_t)f.turn * f.room + f.at), (ptrdiff_t)n, 0x2 | 0x4 | 0x20);      /* write, forget what was there, do not wait */
+    const size_t from = (size_t)f.turn * f.room + f.at;
+    if (f.can_stage(n)) {
+        g.BindBuffer(FROM, f.buf);
+        if (f.mem) at_ = f.mem + from;
+        else at_ = g.MapBufferRange(FROM, (ptrdiff_t)from, (ptrdiff_t)n, 0x2 | 0x4 | 0x20);
+    }
     if (!at_) { g.BufferSubData(TO, (ptrdiff_t)ofs, (ptrdiff_t)n, p); return; }
     std::memcpy(at_, p, n); if (!f.mem) g.UnmapBuffer(FROM);
-    g.CopyBufferSubData(FROM, TO, (ptrdiff_t)((size_t)f.turn * f.room + f.at), (ptrdiff_t)ofs, (ptrdiff_t)n);
+    g.CopyBufferSubData(FROM, TO, (ptrdiff_t)from, (ptrdiff_t)ofs, (ptrdiff_t)n);
     f.at += (n + 255) & ~(size_t)255;
 }
 /* The same for what is made up on the way: `fill` writes the n bytes from front to back, straight to where the card fetches them. */
 template <class F> void send(Renderer &r, GLuint to, size_t ofs, size_t n, const F &fill) {
     Gl &g = r.gl; Ferry &f = r.ferry;
-    if (!f.mem || f.at + n > f.room) { static std::vector<uint8_t> v; v.resize(n); fill(v.data()); send(r, to, ofs, v.data(), n); return; }
+    if (!f.mem || !f.can_stage(n)) { static std::vector<uint8_t> v; v.resize(n); fill(v.data()); send(r, to, ofs, v.data(), n); return; }
     const size_t from = (size_t)f.turn * f.room + f.at;
     fill(f.mem + from); f.most += n; f.at += (n + 255) & ~(size_t)255;
     g.BindBuffer(0x8F37, to); g.BindBuffer(0x8F36, f.buf); g.CopyBufferSubData(0x8F36, 0x8F37, (ptrdiff_t)from, (ptrdiff_t)ofs, (ptrdiff_t)n);
 }
-/* Before the first and after the last thing one picture sends. */
+/* One fence covers both the geometry uploads and the flash readback. If the
+ * GPU is behind, keep the last complete light and use BufferSubData for this
+ * turn. The next fence in the same GL context also covers the pending copies. */
 void ferry_starts(Renderer &r) {
     Gl &g = r.gl; Ferry &f = r.ferry;
+    f.busy = false;
+    if (void *&done = f.done[f.turn]) {
+        f.busy = !finished(g, done);
+        if (!f.busy) {
+            if (r.notes.mem) std::memcpy(r.flash_v, r.notes.mem + kNoteTold + (size_t)f.turn * 64, sizeof r.flash_v);
+            else {
+                g.BindBuffer(0x8F36, r.b_told[f.turn]);
+                g.GetBufferSubData(0x8F36, 0, sizeof r.flash_v, r.flash_v);
+            }
+        }
+        g.DeleteSync(done); done = nullptr;
+    }
     if (f.most > f.room) {
         f.room = (f.most + (1u << 20)) & ~(size_t)0xFFFF;
         if (f.buf && r.BufferStorage) { g.DeleteBuffers(1, &f.buf); f.buf = 0; f.mem = nullptr; }      /* the card keeps it until it is through with it */
         if (!f.buf) g.GenBuffers(1, &f.buf);
         g.BindBuffer(0x8F36, f.buf);
-        if (r.BufferStorage) { r.BufferStorage(0x8F36, (ptrdiff_t)(f.room * 3 + 3 * 64), nullptr, 0x2 | 0x40 | 0x80); f.mem = (uint8_t *)g.MapBufferRange(0x8F36, 0, (ptrdiff_t)(f.room * 3 + 3 * 64), 0x2 | 0x40 | 0x80); }
+        if (r.BufferStorage) { r.BufferStorage(0x8F36, (ptrdiff_t)(f.room * 3), nullptr, 0x2 | 0x40 | 0x80); f.mem = (uint8_t *)g.MapBufferRange(0x8F36, 0, (ptrdiff_t)(f.room * 3), 0x2 | 0x40 | 0x80); }
         else g.BufferData(0x8F36, (ptrdiff_t)(f.room * 3), nullptr, 0x88E0);
     }
-    if (const uint32_t due = f.due[f.turn]) {      /* three pictures ago: as good as always long done */
-        const volatile uint32_t *said = (const volatile uint32_t *)(r.notes.mem + kNoteFerry + (size_t)f.turn * 64);
-        if (*said != due) { for (const auto t = std::chrono::steady_clock::now(); *said != due && std::chrono::steady_clock::now() - t < std::chrono::milliseconds(100);) std::this_thread::yield(); }
-        f.due[f.turn] = 0;
-    }
-    if (void *&d = f.done[f.turn]) { g.ClientWaitSync(d, 1, 100000000ull); g.DeleteSync(d); d = nullptr; }
     f.at = f.most = 0;
 }
-void ferry_leaves(Renderer &r) {
-    Ferry &f = r.ferry;
-    if (!f.at) {}
-    else if (f.mem && r.notes.mem) {      /* a fence object makes a threaded driver catch up first; the card can leave a note instead */
-        const size_t at = f.room * 3 + (size_t)f.turn * 64;
-        if (!++f.left) ++f.left;
-        std::memcpy(f.mem + at, &f.left, 4); f.due[f.turn] = f.left;
-        r.gl.BindBuffer(0x8F36, f.buf); r.gl.BindBuffer(0x8F37, r.notes.buf); r.gl.CopyBufferSubData(0x8F36, 0x8F37, (ptrdiff_t)at, (ptrdiff_t)(kNoteFerry + (size_t)f.turn * 64), 4);
-    } else f.done[f.turn] = r.gl.FenceSync(0x9117, 0);
+bool ferry_leaves(Renderer &r) {
+    Gl &g = r.gl; Ferry &f = r.ferry;
+    g.MemoryBarrier(0x200);      /* surface shader atomics before the buffer copy */
+    g.BindBuffer(0x8F36, r.b_flash);
+    g.BindBuffer(0x8F37, r.notes.mem ? r.notes.buf : r.b_told[f.turn]);
+    const size_t offset = r.notes.mem ? kNoteTold + (size_t)f.turn * 64 : 0;
+    g.CopyBufferSubData(0x8F36, 0x8F37, 0, (ptrdiff_t)offset, sizeof r.flash_v);
+    f.done[f.turn] = g.FenceSync(GPU_COMMANDS_COMPLETE, 0);
+    if (!f.done[f.turn]) { fail(r, "Lighting sync failed. Using screen-space lighting."); return false; }
     f.turn = (f.turn + 1) % 3;
+    return true;
 }
 void attributes(Renderer &r, const Shape &s) {
     Gl &g = r.gl;
@@ -1321,7 +1354,7 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
     const int w = d.w, h = d.h, W = window.w, H = window.h, tw = r.ray_w, th = r.ray_h;
     const int cur = r.flip ^= 1, old = cur ^ 1;
     bool ok = texture(r, r.g_n, w, h, RGBA16, false) && texture(r, r.g_a, w, h, RGBA8, false) && texture(r, r.g_m, w, h, RGBA8, false) && texture(r, r.g_v, w, h, RGBA16F, false) &&
-              texture(r, r.g_z, w, h, R32F, false) && texture(r, r.far_, w / 2, h / 2, R32F, false, 3) && texture(r, r.g_g, w, h, RGBA8, false) && texture(r, r.lit, w, h, R11G11B10F, true) && texture(r, r.g_d, w, h, DEPTH32F, false) && texture(r, r.todo, w, h, R16I, false) && texture(r, r.hdr, w, h, RGBA16F, true) && texture(r, r.steady[0], W, H, RGBA16F, true) &&
+              texture(r, r.g_z, w, h, R32F, false) && texture(r, r.far_, w / 2, h / 2, R32F, false, 3) && texture(r, r.g_g, w, h, RGBA8, false) && texture(r, r.lit, w, h, R11G11B10F, true) && texture(r, r.g_d, w, h, DEPTH32F, false) && texture(r, r.todo, w, h, R32I, false) && texture(r, r.hdr, w, h, RGBA16F, true) && texture(r, r.steady[0], W, H, RGBA16F, true) &&
               texture(r, r.steady[1], W, H, RGBA16F, true) && texture(r, r.lens, W, H, RGBA16F, true) && texture(r, r.busy[0], (W + 47) / 48, (H + 47) / 48, RGBA16F, false) && texture(r, r.busy[1], (W + 47) / 48, (H + 47) / 48, RGBA16F, false) && texture(r, r.expo, 1, 1, RGBA16F, false);
     const bool resized = r.full_w != W || r.full_h != H || !r.has_last || !r.t0[old].id;
     r.full_w = W; r.full_h = H;
@@ -1420,14 +1453,8 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
     rite_lamps(r, look.calm, lamp);
     {
         /* What an earlier picture showed: read when it has come, never waited for. */
-        uint32_t *v = r.flash_v; const uint32_t none[9] = {0, 0, 0, 0, 0, 0, 0, 0, r.frame};      /* the last word comes back with the others: whose they are */
+        const uint32_t *v = r.flash_v; const uint32_t none[8] = {};
         if (cut.reset) std::memset(r.flash_v, 0, sizeof r.flash_v);
-        if (r.notes.mem) { uint32_t is[9]; std::memcpy(is, r.notes.mem + kNoteTold + (size_t)r.told_at * 64, sizeof is); if (is[8] && is[8] == r.told_is[r.told_at]) std::memcpy(v, is, sizeof r.flash_v); }
-        else if (void *&done = r.told[r.told_at]) {
-            const GLenum e = g.ClientWaitSync(done, 0, 0);
-            if (e == 0x911A || e == 0x911C) { g.BindBuffer(0x8F36, r.b_told[r.told_at]); g.GetBufferSubData(0x8F36, 0, sizeof r.flash_v, v); }
-            g.DeleteSync(done); done = nullptr;
-        }
         g.BindBuffer(SSBO, r.b_flash); g.BufferSubData(SSBO, 0, sizeof none, none);
         /* Whatever burns or flashes in front of the set lights the room: how large it is in
          * square metres, where, and its own colour. */
@@ -1470,9 +1497,10 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
     stamp(r, "arena");
     g.BindBufferBase(SSBO, 5, r.b_flash);
     const float zero[4] = {}, one[1] = {1.f};
+    g.MemoryBarrier(0x400);      /* last frame's image stores before clearing the same surfaces as framebuffer attachments */
     g.BindFramebuffer(FBO, r.fbo_g);
     {   /* where a map opens what the console painted shut */
-        const GLint none[4] = {};
+        const GLint none[4] = {0x7fffffff, 0, 0, 0};      /* imageAtomicMin keeps the nearest opening */
         for (GLenum i = 1; i < 6; ++i) g.FramebufferTexture2D(FBO, COLOR0 + i, TEX2D, 0, 0);
         g.FramebufferTexture2D(FBO, COLOR0, TEX2D, r.todo.id, 0); g.FramebufferTexture2D(FBO, 0x8D00, TEX2D, 0, 0);
         const GLenum one_ = COLOR0; g.DrawBuffers(1, &one_); g.ClearBufferiv(COLORBUF, 0, none);
@@ -1491,7 +1519,7 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
     const bool shut = f.stage == 6 || f.stage == 8 || f.stage == 9;      /* closed rooms: a hole in a picture is only black paint, a gap in the set only a joint */
     const auto surface = [&](Prog &p, const Shape &s, bool body, float mark = 0) {
         common(r, p, size, w, h, jit);
-        image(r, 5, r.todo, R16I);
+        image(r, 5, r.todo, R32I, RW);
         sampler(r, p, "u_scene", 0, d.scene_tex); sampler(r, p, "u_depth", 1, r.seen.id);
         ui(r, p, "u_body", body); uf(r, p, "u_mark", mark); ui(r, p, "u_ownfx", r.fx.id != 0); ui(r, p, "u_half", d.between >= 0 && !d.own_depth); ui(r, p, "u_side", -1);
         u2(r, p, "u_post", look.brightness, look.gamma);
@@ -1516,10 +1544,7 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
     }
     stamp(r, "fighters");
     for (const Body &b : r.body_) if (b.drawn && !b.shape.runs.empty()) surface(r.mesh, b.shape, true, r.rite.rim > 0 && &b == &r.body_[r.rite.slot] ? .06f : 0.f);      /* as the disc has them */
-    g.MemoryBarrier(0x200); g.BindBuffer(0x8F36, r.b_flash); g.BindBuffer(0x8F37, r.notes.mem ? r.notes.buf : r.b_told[r.told_at]);
-    if (r.notes.mem) { g.CopyBufferSubData(0x8F36, 0x8F37, 0, (ptrdiff_t)(kNoteTold + (size_t)r.told_at * 64), 36); r.told_is[r.told_at] = r.frame; }
-    else { g.CopyBufferSubData(0x8F36, 0x8F37, 0, 0, 32); r.told[r.told_at] = g.FenceSync(0x9117, 0); }
-    r.told_at = (r.told_at + 1) % 3;
+    if (!ferry_leaves(r)) return false;
     stamp(r, "mend");
     g.Disable(DEPTHT);
     g.DrawBuffers(1, bufs);
@@ -1530,7 +1555,7 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
         common(r, p, size, w, h, jit);
         sampler(r, p, "u_depth", 0, r.seen.id); sampler(r, p, "u_z", 1, r.g_z.id); sampler(r, p, "u_scene", 2, d.scene_tex); ui(r, p, "u_shut", shut);
         g.MemoryBarrier(0x20);
-        image(r, 0, r.todo, R16I, RW);
+        image(r, 0, r.todo, R32I, RW);
         groups(r.g_z);
         Prog &q = r.mend;
         common(r, q, size, w, h, jit);
@@ -1801,7 +1826,6 @@ bool draw(Renderer &r, const PsxTitleLightDraw &window, const LightFrame &f, con
         ui(r, p, "u_view", debug_view()); edges_to(r, p, 12); ui(r, p, "u_edge_card", f.stage == 14); if (f.stage == 14) limbs_to(r, p, f, 1.f - .7f * alight);
         full(r);
     }
-    ferry_leaves(r);
     /* what the next picture measures its motion from */
     std::memcpy(r.last_vp, r.vp, sizeof r.vp);
     r.has_last = true;
@@ -1937,7 +1961,8 @@ extern "C" void psx_title_light_release(int lost) {
         for (Tex *q : t) if (q->id) g.DeleteTextures(1, &q->id);
         for (const GLuint q : {r.talb, r.tmat, r.grain, r.gas, r.drift, r.edge.tex}) if (q) g.DeleteTextures(1, &q);
         for (Prog *p : {&r.probe, &r.prep, &r.mesh, &r.deep, &r.front, &r.find, &r.mend, &r.gore, &r.shine, &r.spray, &r.down, &r.gather, &r.lamps, &r.bounce, &r.mirror, &r.temporal, &r.atrous, &r.air, &r.coarse, &r.shade, &r.taa, &r.feed, &r.after, &r.glow_dn, &r.glow_up, &r.meter, &r.tiles, &r.film, &r.layer, &r.inner, &r.fx}) if (p->id) g.DeleteProgram(p->id);
-        for (void *q : {r.ferry.done[0], r.ferry.done[1], r.ferry.done[2], r.told[0], r.told[1], r.told[2]}) if (q) g.DeleteSync(q);
+        for (void *q : r.ferry.done) if (q) g.DeleteSync(q);
+        for (void *q : r.query_done) if (q) g.DeleteSync(q);
         for (const GLuint b : {r.ferry.buf, r.notes.buf, r.b_fx, r.b_flash, r.b_told[0], r.b_told[1], r.b_told[2], r.b_probe, r.b_node, r.b_tri, r.b_uv, r.b_light, r.arena_shape.vbo_s, r.arena_shape.vbo_d}) if (b) g.DeleteBuffers(1, &b);
         for (Body &b : r.body_) { for (const GLuint q : {b.shape.vbo_s, b.shape.vbo_d}) if (q) g.DeleteBuffers(1, &q); if (b.shape.vao) g.DeleteVertexArrays(1, &b.shape.vao); }
         if (r.arena_shape.vao) g.DeleteVertexArrays(1, &r.arena_shape.vao);

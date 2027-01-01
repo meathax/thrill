@@ -8,8 +8,8 @@
 1 24 "tk_host.manifest"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,6,0
- PRODUCTVERSION 1,0,6,0
+ FILEVERSION 1,0,7,0
+ PRODUCTVERSION 1,0,7,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS VS_FF_DEBUG
@@ -26,11 +26,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Thrill Kill PC Project"
             VALUE "FileDescription",  "Thrill Kill — Standalone Host & Local Builder"
-            VALUE "FileVersion",      "1.0.6.0"
+            VALUE "FileVersion",      "1.0.7.0"
             VALUE "InternalName",     "ThrillKill"
             VALUE "OriginalFilename", "ThrillKill.exe"
             VALUE "ProductName",      "Thrill Kill"
-            VALUE "ProductVersion",   "1.06"
+            VALUE "ProductVersion",   "1.07"
         END
     END
     BLOCK "VarFileInfo"
