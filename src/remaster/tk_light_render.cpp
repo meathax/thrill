@@ -125,7 +125,7 @@ struct Image {
 struct Ref { uint16_t tp, clut; int lim[4]; int u, v, w, h; int image; uint32_t seen; };
 struct Run { int image, first, count; };
 constexpr float kBodyPaint = .35f;           /* painted light left on fighters */
-struct Still { float info, rgb, uv[8]; };    /* what the rays know of a triangle beside its place */
+struct Still { uint32_t info, rgb; float uv[8]; };    /* what the rays know of a triangle beside its place */
 struct Shape {                               /* how a mesh is drawn: triangles sorted by picture */
     uint32_t serial = 0, version = 0;
     std::vector<uint32_t> order;
@@ -343,7 +343,11 @@ bool texture(Renderer &r, Tex &t, int w, int h, GLenum fmt, bool linear, int lev
     g.ActiveTexture(0x84C0);
     g.BindTexture(TEX2D, t.id);
     g.TexStorage2D(TEX2D, levels, fmt, w, h);
-    for (const GLenum k : {0x2801u, 0x2800u}) g.TexParameteri(TEX2D, k, linear ? 0x2601 : 0x2600);
+    // texelFetch on u_far levels 1 and 2 requires a mipmapped min filter,
+    // even though the shader picks the exact texel and level itself.
+    const GLint filter = linear ? 0x2601 : 0x2600;
+    g.TexParameteri(TEX2D, 0x2801, levels > 1 ? (linear ? 0x2703 : 0x2700) : filter);
+    g.TexParameteri(TEX2D, 0x2800, filter);
     for (const GLenum k : {0x2802u, 0x2803u}) g.TexParameteri(TEX2D, k, 0x812F);
     t.w = w; t.h = h;
     r.whole_fbo = false;
@@ -902,13 +906,9 @@ Still still(const Renderer &r, const Shape &s, const Mesh &m, uint32_t t, int ex
     const float v = q[0] * .2126f + q[1] * .7152f + q[2] * .0722f, w0 = std::max(0.f, std::min(1.f, (v - .02f) / .14f)), k0 = .75f * w0 * w0 * (3 - 2 * w0), level = .95f * std::pow(std::max(v, .02f) / .95f, keep);
     uint32_t rgb = 0xFF000000u;
     for (int k = 0; k < 3; ++k) rgb |= (uint32_t)(std::min(1.f, std::pow((1 - k0 + k0 * q[k] / std::max(v, 1e-3f)) * level, 2.2f) * .5f) * 255.f + .5f) << (8 * k);
-    std::memcpy(&o.info, &info, 4); std::memcpy(&o.rgb, &rgb, 4);
+    o.info = (uint32_t)info; o.rgb = rgb;
     std::memcpy(o.uv, &s.uv[t * 6u], 24); o.uv[6] = o.uv[7] = 0;
     return o;
-}
-void triangle(float *o, const Still &s, const V3 *c) {
-    const V3 a = c[0], e = c[1] - a, f = c[2] - a;
-    o[0] = a.x; o[1] = a.y; o[2] = a.z; o[3] = s.info; o[4] = e.x; o[5] = e.y; o[6] = e.z; o[7] = s.rgb; o[8] = f.x; o[9] = f.y; o[10] = f.z; o[11] = 0;
 }
 /* One number for the whole arena, so neighbouring tiles never part. */
 void level(Renderer &r, const Rig &rig) {
@@ -944,8 +944,7 @@ Still piece(uint32_t rgb) {
     if (q.rgb == rgb && rgb) return q.is;
     uint32_t k = 0xFF000000u;
     for (int i = 0; i < 3; ++i) { const float v = std::pow((float)((rgb >> (8 * i)) & 255u) / 255.f, 2.2f); k |= (uint32_t)(std::min(1.f, v / (1.35f - .35f * v) / .65f) * 255.f + .5f) << (8 * i); }
-    const int info = 4096;
-    std::memcpy(&q.is.info, &info, 4); std::memcpy(&q.is.rgb, &k, 4);
+    q.is.info = 4096; q.is.rgb = k;
     std::fill(q.is.uv, q.is.uv + 8, .5f); q.rgb = rgb;
     return q.is;
 }
@@ -958,19 +957,20 @@ Node *add_tree(const Tree &t, size_t node0, size_t tri0, Node *to) {
 }
 void room(Renderer &r) {
     Gl &g = r.gl;
-    static std::vector<float> tri, uv;
+    static std::vector<RayTri> tri;
+    static std::vector<float> uv;
     const size_t an = r.arena_tree.nodes.size(), at_ = r.arena_tree.order.size(), bn = r.actor_tree.nodes.size(), bt = r.actor_tree.order.size();
     if (an + bn > r.cap_node || at_ + bt > r.cap_tri) {
         r.cap_node = an + bn + 8000; r.cap_tri = at_ + bt + 30000;      /* a room full of pieces is 26,000 triangles: they are not to make this grow in the middle of a kill */
-        for (const auto &b : {std::make_pair(r.b_node, r.cap_node * sizeof(Node)), std::make_pair(r.b_tri, r.cap_tri * 48), std::make_pair(r.b_uv, r.cap_tri * 32)}) { g.BindBuffer(SSBO, b.first); g.BufferData(SSBO, (ptrdiff_t)b.second, nullptr, 0x88E8); }
+        for (const auto &b : {std::make_pair(r.b_node, r.cap_node * sizeof(Node)), std::make_pair(r.b_tri, r.cap_tri * sizeof(RayTri)), std::make_pair(r.b_uv, r.cap_tri * 32)}) { g.BindBuffer(SSBO, b.first); g.BufferData(SSBO, (ptrdiff_t)b.second, nullptr, 0x88E8); }
         r.dirty_rt = true; r.rt_uv_at = 0;
     }
     if (r.dirty_rt || r.rt_version != r.version) {
         const Rig &rig = rig_for(r.newer ? r.newer->stage : 0);
-        tri.resize(at_ * 12); uv.resize(at_ * 8);
-        for (size_t i = 0; i < at_; ++i) { const uint32_t t = r.arena_tree.order[i]; const unsigned part = r.arena->tris[t].part; const Still q = still(r, r.arena_shape, *r.arena, t, part < 64 && (r.arena_gone >> part & 1u) ? 8192 : 0, rig.baked); triangle(&tri[i * 12], q, &r.arena_p[t * 3u]); std::memcpy(&uv[i * 8], q.uv, 32); }
+        tri.resize(at_); uv.resize(at_ * 8);
+        for (size_t i = 0; i < at_; ++i) { const uint32_t t = r.arena_tree.order[i]; const unsigned part = r.arena->tris[t].part; const Still q = still(r, r.arena_shape, *r.arena, t, part < 64 && (r.arena_gone >> part & 1u) ? 8192 : 0, rig.baked); tri[i] = ray_triangle(&r.arena_p[t * 3u], q.info, q.rgb); std::memcpy(&uv[i * 8], q.uv, 32); }
         level(r, rig);
-        send(r, r.b_node, 0, an * sizeof(Node), [&](void *to) { add_tree(r.arena_tree, 0, 0, (Node *)to); }); send(r, r.b_tri, 0, tri.data(), tri.size() * 4); send(r, r.b_uv, 0, uv.data(), uv.size() * 4);
+        send(r, r.b_node, 0, an * sizeof(Node), [&](void *to) { add_tree(r.arena_tree, 0, 0, (Node *)to); }); send(r, r.b_tri, 0, tri.data(), tri.size() * sizeof(RayTri)); send(r, r.b_uv, 0, uv.data(), uv.size() * 4);
         r.dirty_rt = false; r.rt_version = r.version;
     }
     if (bt) {
@@ -984,7 +984,13 @@ void room(Renderer &r) {
             r.rt_cast_was = r.cast; r.rt_version_was = r.version; r.rt_order_was = order; r.rt_uv_at = at_;
         }
         send(r, r.b_node, an * sizeof(Node), bn * sizeof(Node), [&](void *to) { add_tree(r.actor_tree, an, at_, (Node *)to); });
-        send(r, r.b_tri, at_ * 48, bt * 48, [&](void *to) { float *o = (float *)to; for (const uint32_t t : order) { triangle(o, r.rt_all[t], &r.actors[t * 3u]); o += 12; } });
+        send(r, r.b_tri, at_ * sizeof(RayTri), bt * sizeof(RayTri), [&](void *to) {
+            RayTri *out = (RayTri *)to;
+            for (const uint32_t t : order) {
+                const Still &q = r.rt_all[t];
+                *out++ = ray_triangle(&r.actors[t * 3u], q.info, q.rgb);
+            }
+        });
     }
     g.BindBuffer(SSBO, 0);
     r.rep.triangles = (int)(at_ + bt);

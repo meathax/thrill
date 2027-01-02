@@ -44,7 +44,7 @@ An enhanced native PC port of *Thrill Kill*, the four-player PlayStation fighter
 
 ## Play
 
-Download `ThrillKill-1.07.zip` from [Releases](https://github.com/meathax/thrill/releases). Unpack it into a folder with a short path, for example `C:\Games\ThrillKill`.
+Download `ThrillKill-1.08.zip` from [Releases](https://github.com/meathax/thrill/releases). Unpack it into a folder with a short path, for example `C:\Games\ThrillKill`.
 
 Run `ThrillKill.exe` and choose your disc image, or drop the `.cue` or `.chd` on it. The disc is checked and the game is compiled once, which takes several minutes. Later starts go straight to the game. You need Windows 10 or 11 x64, about 3 GB of free space and a folder with a short path.
 

@@ -57,25 +57,29 @@ vec3 lightE(Light l,vec3 at,out vec3 dir,out float dist){
 
 /* --- ray tracing ------------------------------------------------------------ */
 static const char k_trace[] = R"(
-struct Node{ vec4 a,b,c,d; };
+/* Uploads mix positions with integer metadata. Positive child indices and
+ * layer flags have subnormal float encodings, leaves and colours can be NaNs.
+ * Load those lanes as integers and reinterpret only the coordinates. */
+struct Node{ ivec4 a,b; vec4 c,d; };
+struct RayTri{ uvec4 origin,edge; vec4 other; };
 layout(std430,binding=0) readonly buffer NB{ Node nodes[]; };
-layout(std430,binding=1) readonly buffer TB{ vec4 tris[]; };   /* v0 info | e1 rgb | e2 - */
+layout(std430,binding=1) readonly buffer TB{ RayTri tris[]; };   /* v0 info | e1 rgb | e2 - */
 layout(std430,binding=2) readonly buffer UB{ vec4 uvs[]; };
 uniform ivec2 u_roots; uniform sampler2DArray u_talb; uniform sampler2DArray u_tmat; uniform vec3 u_ambient; uniform float u_emission; uniform vec4 u_coal;      /* the floor that burns under a kill move: where, how far, how bright */
 struct Hit{ float t; int tri; vec2 b; };
 const int F_CUT=1024, F_GHOST=2048, F_ACTOR=4096, F_GONE=8192;       /* above the 10 layer bits */
 vec2 uvAt(int i,vec2 b){ vec4 p=uvs[i*2]; vec2 q=uvs[i*2+1].xy; return p.xy*(1.0-b.x-b.y)+p.zw*b.x+q*b.y; }
 float slab(vec3 lo,vec3 hi,vec3 o,vec3 r,float tm){ vec3 a=(lo-o)*r,b=(hi-o)*r; vec3 n=min(a,b),f=max(a,b); float x=max(max(n.x,n.y),max(n.z,0.0)),y=min(min(f.x,f.y),min(f.z,tm)); return x<=y?x:1e30; }
-vec2 slabs(Node q,vec3 r,vec3 m,float tm){ vec3 a=q.a.xyz*r-m,b=q.b.xyz*r-m,c=q.c.xyz*r-m,d=q.d.xyz*r-m; vec3 n0=min(a,b),f0=max(a,b),n1=min(c,d),f1=max(c,d); float x0=max(max(n0.x,n0.y),max(n0.z,0.0)),y0=min(min(f0.x,f0.y),min(f0.z,tm)),x1=max(max(n1.x,n1.y),max(n1.z,0.0)),y1=min(min(f1.x,f1.y),min(f1.z,tm)); return vec2(x0<=y0?x0:1e30,x1<=y1?x1:1e30); }
+vec2 slabs(Node q,vec3 r,vec3 m,float tm){ vec3 a=intBitsToFloat(q.a.xyz)*r-m,b=intBitsToFloat(q.b.xyz)*r-m,c=q.c.xyz*r-m,d=q.d.xyz*r-m; vec3 n0=min(a,b),f0=max(a,b),n1=min(c,d),f1=max(c,d); float x0=max(max(n0.x,n0.y),max(n0.z,0.0)),y0=min(min(f0.x,f0.y),min(f0.z,tm)),x1=max(max(n1.x,n1.y),max(n1.z,0.0)),y1=min(min(f1.x,f1.y),min(f1.z,tm)); return vec2(x0<=y0?x0:1e30,x1<=y1?x1:1e30); }
 Hit trace(vec3 o,vec3 d,float tmin,float tmax,bool any){
   Hit h=Hit(tmax,-1,vec2(0)); vec3 r=1.0/mix(d,vec3(1e-9),lessThan(abs(d),vec3(1e-9))); int st[32]; int n=0;
   vec3 m=o*r; const int END=0x7FFFFFFF; int i=END; if(u_roots.y>=0) i=u_roots.y; if(u_roots.x>=0){ if(i!=END) st[n++]=i; i=u_roots.x; }
   while(i!=END){
-    while(i>=0&&i!=END){ Node q=nodes[i]; vec2 a=slabs(q,r,m,h.t); int ca=floatBitsToInt(q.a.w), cb=floatBitsToInt(q.b.w); bool A=a.x<1e29, B=a.y<1e29;
+    while(i>=0&&i!=END){ Node q=nodes[i]; vec2 a=slabs(q,r,m,h.t); int ca=q.a.w, cb=q.b.w; bool A=a.x<1e29, B=a.y<1e29;
       if(A&&B){ bool s=a.x<=a.y; if(n<31) st[n++]=s?cb:ca; i=s?ca:cb; } else if(A) i=ca; else if(B) i=cb; else i=n>0?st[--n]:END; }
     if(i<0){ int v=~i, first=v>>3, c=v&7;
-      for(int k=first;k<first+c;k++){ vec4 q=tris[k*3]; vec3 e=tris[k*3+1].xyz, f=tris[k*3+2].xyz; vec3 p=cross(d,f); float det=dot(e,p); if(abs(det)<1e-12) continue; int info=floatBitsToInt(q.w); if((info&F_ACTOR)!=0&&det>0.0) continue;      /* limbs overlap: only what a ray enters stops it */
-        float id=1.0/det; vec3 s=o-q.xyz; float u=dot(s,p)*id; if(u<0.0||u>1.0) continue; vec3 w=cross(s,e); float v2=dot(d,w)*id; if(v2<0.0||u+v2>1.0) continue;
+      for(int k=first;k<first+c;k++){ RayTri q=tris[k]; vec3 e=uintBitsToFloat(q.edge.xyz), f=q.other.xyz; vec3 p=cross(d,f); float det=dot(e,p); if(abs(det)<1e-12) continue; int info=int(q.origin.w); if((info&F_ACTOR)!=0&&det>0.0) continue;      /* limbs overlap: only what a ray enters stops it */
+        float id=1.0/det; vec3 s=o-uintBitsToFloat(q.origin.xyz); float u=dot(s,p)*id; if(u<0.0||u>1.0) continue; vec3 w=cross(s,e); float v2=dot(d,w)*id; if(v2<0.0||u+v2>1.0) continue;
         float t=dot(f,w)*id; if(t<tmin||t>=h.t) continue;
         if(any&&((info&F_GHOST)!=0||(det>0.0&&(info&F_GONE)!=0))) continue;      /* from inside a pillar (hidden while the camera is behind it) the way is free */
         if((info&F_CUT)!=0&&textureLod(u_talb,vec3(uvAt(k,vec2(u,v2)),float(info&1023)),0.0).a<.5) continue;
@@ -83,16 +87,16 @@ Hit trace(vec3 o,vec3 d,float tmin,float tmax,bool any){
       i=n>0?st[--n]:END; } }
   return h; }
 struct Surf{ vec3 p,n,alb,emi; float rough,metal; bool actor,back,gone; };
-Surf surfAt(vec3 o,vec3 d,Hit h,float lod){ Surf s; vec4 a=tris[h.tri*3], b=tris[h.tri*3+1]; vec3 e=b.xyz,f=tris[h.tri*3+2].xyz; int info=floatBitsToInt(a.w);
+Surf surfAt(vec3 o,vec3 d,Hit h,float lod){ Surf s; RayTri q=tris[h.tri]; vec3 e=uintBitsToFloat(q.edge.xyz),f=q.other.xyz; int info=int(q.origin.w);
   s.p=o+d*h.t; s.n=normalize(cross(e,f)); s.back=(info&(F_ACTOR|F_CUT))==0&&dot(s.n,d)<0.0; if(dot(s.n,d)>0.0) s.n=-s.n; vec3 uv=vec3(uvAt(h.tri,h.b),float(info&1023));
-  vec4 t=textureLod(u_talb,uv,lod), m=textureLod(u_tmat,uv,max(lod-1.0,0.0)); vec4 c=unpackUnorm4x8(floatBitsToUint(b.w));
+  vec4 t=textureLod(u_talb,uv,lod), m=textureLod(u_tmat,uv,max(lod-1.0,0.0)); vec4 c=unpackUnorm4x8(q.edge.w);
   s.actor=(info&F_ACTOR)!=0; s.gone=(info&F_GONE)!=0; vec3 k=min(toLin(t.rgb)*c.rgb*2.0,vec3(1)); s.alb=min(s.actor?lift(k,1.35,1.0):t.a>.9?k:stone(k,u_lift.x),vec3(.90)); s.emi=toLin(t.rgb)*m.a*u_emission; s.rough=m.r; s.metal=m.g; if(u_coal.w>0.0&&!s.actor&&s.n.y>.8&&s.p.y<.25) s.emi+=vec3(1.0,.075,.016)*(u_coal.w*(1.0-smoothstep(.25,1.1,length(s.p.xz-u_coal.xy)/u_coal.z))); return s; }
 vec3 cosDir(vec3 n,inout uint s){ float a=6.2831853*rnd(s),r=rnd(s),q=sqrt(r); vec3 t,b; basis(n,t,b); return normalize(t*(cos(a)*q)+b*(sin(a)*q)+n*sqrt(max(0.0,1.0-r))); }
 bool open(vec3 o,vec3 n,Light l,inout uint s){ vec3 c=l.p.xyz-o; vec3 w=normalize(c),t,b; basis(w,t,b); float a=6.2831853*rnd(s),r=l.p.w*sqrt(rnd(s)); vec3 q=c+(t*cos(a)+b*sin(a))*r;
   float len=length(q); vec3 d=q/len; if(dot(d,n)<=0.0) return false; return trace(o,d,.004,max(len-l.p.w*.6-.03,.01),true).tri<0; }
 /* One shadow ray to a lamp picked by how much it could give. */
 vec3 direct(vec3 p,vec3 n,inout uint s){ float tot=0.0,w0=0.0; vec3 e0=vec3(0); int k=-1;
-  for(int i=0;i<u_nlights;i++){ vec3 d; float r; vec3 e=lightE(lights[i],p,d,r)*max(dot(n,d),0.0); float w=lum(e); tot+=w; if(w>0.0&&rnd(s)*tot<=w){ k=i; w0=w; e0=e; } }
+  for(int i=0;i<u_nlights;i++){ vec3 d; float r; vec3 e=lightE(lights[i],p,d,r); e*=max(dot(n,d),0.0); float w=lum(e); tot+=w; if(w>0.0&&rnd(s)*tot<=w){ k=i; w0=w; e0=e; } }
   if(k<0||!open(p+n*.004,n,lights[k],s)) return vec3(0); return e0*(tot/w0); }
 vec3 sky(vec3 d){ return u_ambient*(.55+.45*d.y); }
 )";
@@ -477,7 +481,7 @@ vec3 burning(vec3 d,float sz){ vec3 L=vec3(0); float dd=dot(d,d), on=min(1.0,u_f
 /* Dust hangs in the room and only shows where a lamp reaches it. */
 vec3 dust(vec3 d,float sz){ vec3 L=vec3(0), X=normalize(u_cam[0]), Y=normalize(u_cam[1]);
   for(int k=0;k<4;k++){ float z=dustZ(k); if(z>sz) break; vec3 q=u_eye+d*z; float s=float(k)*13.7; vec2 a=dustOn(vec2(dot(q,X),dot(q,Y)),s), cell=floor(a), at=dustIn(cell,s); if(at.x<0.0) continue; float r=length(fract(a)-at)/3.1, R=.0013+.0021*h21(cell+s+1.7), px=1.0/(length(u_vp[1].xyz)*u_px.y*.5/z); R=max(R,px*.7); if(r>R*2.2) continue;
-    float w=0.0; int b=-1; vec3 be=vec3(0); for(int i=0;i<u_nlights;i++){ vec3 l; float t; vec3 e=lightE(lights[i],q,l,t)*lights[i].c.a*(.35+1.3*pow(sat(dot(normalize(d),l)),6.0)); if(lum(e)>w){ w=lum(e); b=i; be=e; } }
+    float w=0.0; int b=-1; vec3 be=vec3(0); for(int i=0;i<u_nlights;i++){ vec3 l; float t; vec3 e=lightE(lights[i],q,l,t); e*=lights[i].c.a; e*=.35+1.3*pow(sat(dot(normalize(d),l)),6.0); if(lum(e)>w){ w=lum(e); b=i; be=e; } }
     if(b<0||w<.02) continue; vec3 l=lights[b].p.xyz-q; float len=length(l); if(trace(q,l/len,.01,max(len-lights[b].p.w-.04,.01),true).tri>=0) continue; L+=be*exp(-r*r/(R*R)*1.4)*(.10+.32*h21(cell+s+5.0))*(.55+.45*sin(u_time*1.9+cell.x*9.0+cell.y*4.0)); }
   return L; }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 src=texelFetch(u_s,p,0); o=vec4(src.rgb,0); if(src.a<.5) return; o.a=1.0; int busy=int(texelFetch(u_busy,p/TILE,0).b); if(busy==0) return; float sz=texelFetch(u_z,ivec2(v_uv*u_in),0).r; if(sz<=0.0) sz=60.0; vec3 c=src.rgb;
@@ -689,7 +693,8 @@ void main(){ ivec2 px=ivec2(gl_FragCoord.xy); float z=texelFetch(u_z,px,0).r; ve
   bool pastKey=false;
   int near1=-1,near2=-1; { float w1=0.0,w2=0.0; for(int i=0;i<u_nlights;i++){
     vec3 l; float dist;
-    float w=lum(lightE(lights[i],P,l,dist))*max(dot(ns,l),0.0);
+    vec3 energy=lightE(lights[i],P,l,dist);
+    float w=lum(energy)*max(dot(ns,l),0.0);
     if(u_fin>0.0&&!body){
       allLight+=w;
       if(i<u_fires) fireLight+=w*(1.0-smoothstep(.7,2.4,dist));

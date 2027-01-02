@@ -31,7 +31,13 @@ void smooth_normals(const std::vector<V3> &corners, float crease_cos, std::vecto
 /* --- ray tracing tree (std430 layouts) ------------------------------------ */
 /* Child >= 0: inner node. Child < 0: leaf, ~child = first * 8 + count. */
 struct Node { float lo0[3]; int32_t c0; float hi0[3]; int32_t c1; float lo1[3]; float pad0; float hi1[3]; float pad1; };
-static_assert(sizeof(Node) == 64, "std430 node");
+static_assert(sizeof(Node) == 64 && offsetof(Node, c0) == 12 && offsetof(Node, c1) == 28, "std430 node");
+/* Matches RayTri in k_trace. Keep the two packed words out of floating point. */
+struct RayTri { V3 origin; uint32_t info; V3 edge; uint32_t rgb; V3 other; float pad; };
+static_assert(sizeof(RayTri) == 48 && offsetof(RayTri, info) == 12 && offsetof(RayTri, rgb) == 28, "std430 triangle");
+inline RayTri ray_triangle(const V3 *c, uint32_t info, uint32_t rgb) {
+    return {c[0], info, c[1] - c[0], rgb, c[2] - c[0], 0};
+}
 struct Tree { std::vector<Node> nodes; std::vector<uint32_t> order; };
 void build_tree(const std::vector<V3> &corners, Tree &out);
 /* Same triangles, moved: new boxes on the old shape. */
